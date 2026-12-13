@@ -81,6 +81,14 @@ Resources:
             Action: s3:GetObject
             Resource:
               - !Sub '${GameFiles.Arn}/index.html'
+              - !Sub '${GameFiles.Arn}/before.html'
+              - !Sub '${GameFiles.Arn}/after.html'
+              - !Sub '${GameFiles.Arn}/before-source.zip'
+              - !Sub '${GameFiles.Arn}/after-source.zip'
+              - !Sub '${GameFiles.Arn}/usage.csv'
+              - !Sub '${GameFiles.Arn}/milestone.json'
+              - !Sub '${GameFiles.Arn}/SHA256SUMS'
+              - !Sub '${GameFiles.Arn}/restore-draft.patch'
               - !Sub '${GameFiles.Arn}/assets/*'
             Condition:
               StringEquals:
