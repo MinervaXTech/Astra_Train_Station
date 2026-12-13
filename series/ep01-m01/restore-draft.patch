@@ -1,0 +1,242 @@
+--- a/index.html
++++ b/index.html
+@@ -7,22 +7,10 @@
+     <style>
+       body { margin: 0; background: #ffcca3 url("/src/sky.svg") center top / cover; }
+       canvas { display: block; }
+-      #input {
+-        position: fixed;
+-        bottom: 16px;
+-        left: 16px;
+-        padding: 7px 12px;
+-        border-radius: 6px;
+-        color: white;
+-        background: #14152bcc;
+-        font: 14px system-ui, sans-serif;
+-        pointer-events: none;
+-      }
+     </style>
+   </head>
+   <body>
+-    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Use WASD to walk."></canvas>
+-    <output id="input">Click to focus</output>
++    <canvas id="game" aria-label="Astra Train Station. Use WASD to walk."></canvas>
+     <script type="module" src="/src/main.js"></script>
+   </body>
+ </html>
+--- a/src/main.js
++++ b/src/main.js
+@@ -5,15 +5,12 @@
+ const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 180);
+ const renderer = new THREE.WebGLRenderer({
+   canvas: document.querySelector('#game'),
+-  powerPreference: 'high-performance',
+   alpha: true, // Show the sky behind the scene.
+   antialias: true,
+ });
+ 
+-let renderScale = 1;
+-
+ function resize() {
+-  renderer.setPixelRatio(renderScale);
++  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+   renderer.setSize(window.innerWidth, window.innerHeight);
+   camera.aspect = window.innerWidth / window.innerHeight;
+   camera.updateProjectionMatrix();
+@@ -21,23 +18,6 @@
+ window.addEventListener('resize', resize);
+ resize();
+ 
+-// Skip the first few frames while shaders load, then measure 18 frames.
+-let sampleTime = 0;
+-let sampleFrames = -4;
+-function tuneResolution(seconds) {
+-  if (sampleFrames >= 18 || seconds <= 0 || document.hidden) return;
+-  sampleFrames++;
+-  if (sampleFrames <= 0) return;
+-  sampleTime += seconds;
+-  if (sampleFrames === 18) {
+-    const fps = sampleFrames / sampleTime;
+-    if (fps >= 40) return;
+-    // Reduce the 3D pixel count on slow devices. The sky and text stay sharp.
+-    renderScale = Math.max(0.5, Math.sqrt(fps / 45));
+-    resize();
+-  }
+-}
+-
+ const { platform, train } = createStation(scene);
+ const player = createPlayer();
+ player.position.set(-1.1, 0, 23);
+@@ -47,50 +27,10 @@
+ const radius = 0.4;
+ const floor = new THREE.Box3().setFromObject(platform);
+ const obstacle = new THREE.Box3().setFromObject(train).expandByScalar(radius);
+-
+-const canvas = renderer.domElement;
+-const input = document.querySelector('#input');
+-const held = new Set();
+-const tapped = new Set();
+-const controls = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D' };
+-
+-function movementKey(event) {
+-  // Some browser previews send the letter without a physical key code.
+-  const key = controls[event.code] ?? event.key.toUpperCase();
+-  return ['W', 'A', 'S', 'D'].includes(key) ? key : null;
+-}
+-
+-function showInput() {
+-  const focused = document.hasFocus() && document.activeElement === canvas;
+-  input.textContent = held.size ? [...held].join(' + ') : (focused ? 'WASD to walk' : 'Click to focus');
+-}
+-
+-canvas.addEventListener('pointerdown', () => canvas.focus());
+-canvas.addEventListener('focus', showInput);
+-canvas.addEventListener('blur', showInput);
+-window.addEventListener('focus', showInput);
+-window.addEventListener('blur', () => {
+-  held.clear();
+-  tapped.clear();
+-  showInput();
+-});
+-
+-window.addEventListener('keydown', event => {
+-  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+-  const key = movementKey(event);
+-  if (!key) return;
+-  held.add(key);
+-  tapped.add(key);
+-  showInput();
+-});
+-window.addEventListener('keyup', event => {
+-  held.delete(movementKey(event));
+-  showInput();
+-});
+-
+-function pressed(key) {
+-  return Number(held.has(key) || tapped.has(key));
+-}
++const keys = new Set();
++window.addEventListener('keydown', event => keys.add(event.code));
++window.addEventListener('keyup', event => keys.delete(event.code));
++window.addEventListener('blur', () => keys.clear());
+ 
+ // Resolve one axis at a time so diagonal movement slides along the train.
+ function moveAlong(axis, distance) {
+@@ -108,31 +48,23 @@
+ }
+ 
+ const direction = new THREE.Vector3();
+-const speed = 20; // World units per second
+-let previousTime;
++const speed = 4.5;
++let previousTime = 0;
+ 
+ function frame(time) {
+-  // Allow slow frames, but cap the jump after a long pause.
+-  const seconds = Math.min((time - (previousTime ?? time)) / 1000, 0.25);
++  // Limit the size of a step after a slow frame or a background tab.
++  const seconds = Math.min((time - previousTime) / 1000, 0.05);
+   previousTime = time;
+-  tuneResolution(seconds);
+   direction.set(
+-    pressed('D') - pressed('A'),
++    Number(keys.has('KeyD')) - Number(keys.has('KeyA')),
+     0,
+-    pressed('S') - pressed('W'),
++    Number(keys.has('KeyS')) - Number(keys.has('KeyW')),
+   ).normalize();
+-  // Keep short taps until the next frame, even if keyup already fired.
+-  tapped.clear();
+ 
+   if (direction.lengthSq() > 0) {
+     player.rotation.y = Math.atan2(-direction.x, -direction.z);
+-    // Check collisions at least once per player radius, even at high speed.
+-    const steps = Math.max(1, Math.ceil(speed * seconds / radius));
+-    const distance = speed * seconds / steps;
+-    for (let i = 0; i < steps; i++) {
+-      moveAlong('x', direction.x * distance);
+-      moveAlong('z', direction.z * distance);
+-    }
++    moveAlong('x', direction.x * speed * seconds);
++    moveAlong('z', direction.z * speed * seconds);
+   }
+ 
+   const { x, z } = player.position;
+--- a/src/station.js
++++ b/src/station.js
+@@ -13,18 +13,6 @@
+   return mesh;
+ }
+ 
+-// Draw a whole row of identical boxes in a single call.
+-function row(scene, size, [x, y, z], count, spacing, color) {
+-  const geometry = new THREE.BoxGeometry(...size);
+-  const material = new THREE.MeshPhongMaterial({ color, shininess: 28 });
+-  const boxes = new THREE.InstancedMesh(geometry, material, count);
+-  const placement = new THREE.Matrix4();
+-  for (let i = 0; i < count; i++) {
+-    boxes.setMatrixAt(i, placement.makeTranslation(x, y, z + i * spacing));
+-  }
+-  scene.add(boxes);
+-}
+-
+ function makeTrain(scene, trackX) {
+   const train = new THREE.Group();
+   train.position.set(trackX, 0, 18); // Front of the train
+@@ -69,44 +57,29 @@
+   for (const x of [-3, 3]) {
+     box(scene, [0.22, 0.016, 60], [x, 0, 0], 0xffb329);
+   }
+-  row(scene, [7.2, 0.006, 0.023], [0, 0, -28], 29, 2, 0x48455f);
++  for (let z = -28; z < 30; z += 2) {
++    box(scene, [7.2, 0.006, 0.023], [0, 0, z], 0x48455f);
++  }
+ 
+   const trackX = -5.05;
+-  const ground = new THREE.Mesh(
+-    new THREE.PlaneGeometry(260, 260),
+-    new THREE.MeshBasicMaterial({ color: 0x44354d }),
+-  );
+-  ground.rotation.x = -Math.PI / 2;
+-  ground.position.y = -1.21;
+-  scene.add(ground);
+-  row(scene, [2.6, 0.14, 0.3], [trackX, -1.14, -45], 91, 1, 0x38293c);
++  box(scene, [260, 0.2, 260], [0, -1.31, 0], 0x554e68);
++  for (let z = -45; z <= 45; z++) {
++    box(scene, [2.6, 0.14, 0.3], [trackX, -1.14, z], 0x38293c);
++  }
+   for (const x of [trackX - 0.76, trackX + 0.76]) {
+     box(scene, [0.13, 0.18, 110], [x, -0.98, 0], 0xa2a0af);
+   }
+ 
+-  // Paint the stationary lamps' warm pools once, at 10 pixels per world unit.
+-  const glow = document.createElement('canvas');
+-  glow.width = 72;
+-  glow.height = 600;
+-  const paint = glow.getContext('2d');
+-  paint.fillStyle = 'black';
+-  paint.fillRect(0, 0, glow.width, glow.height);
++  // Mount lights just outside the walkable area.
+   for (let z = -28; z <= 28; z += 8) {
+     box(scene, [0.14, 5.2, 0.14], [3.67, 1.4, z], 0x2c2b45);
+     box(scene, [1.8, 0.16, 0.32], [2.84, 4, z], 0x2c2b45);
+     const bulb = box(scene, [1.4, 0.1, 0.28], [2.74, 3.88, z], 0xffdd81);
+     bulb.material.emissive.setHex(0xffedb5);
+-    const x = (2.74 + 3.6) * 10;
+-    const y = (z + 30) * 10;
+-    const pool = paint.createRadialGradient(x, y, 0, x, y, 58);
+-    pool.addColorStop(0, '#904723');
+-    pool.addColorStop(1, 'rgba(144, 71, 35, 0)');
+-    paint.fillStyle = pool;
+-    paint.fillRect(0, 0, glow.width, glow.height);
+-  }
+-  platform.material.emissive.setHex(0xffffff);
+-  platform.material.emissiveMap = new THREE.CanvasTexture(glow);
+-  platform.material.emissiveMap.colorSpace = THREE.SRGBColorSpace;
++    const light = new THREE.PointLight(0xffa24d, 32, 10);
++    light.position.set(2.74, 3.7, z);
++    scene.add(light);
++  }
+ 
+   return { platform, train: makeTrain(scene, trackX) };
+ }

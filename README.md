@@ -51,3 +51,7 @@ Press **Ctrl+C** in the terminal to stop the server. For future sessions, start 
 - `package.json` lists dependencies and the development command.
 - `package-lock.json` records the versions npm installs.
 - `.gitignore` excludes downloaded packages and generated builds.
+
+## Game-making series
+
+[Episode 1 · Play the before and after versions](series/ep01-m01/index.html) in your browser, or open that file directly from the project folder. The [series guide](series/README.md) includes recorded time, model usage, source archives and the process for preserving future milestones.
