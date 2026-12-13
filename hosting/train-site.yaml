@@ -1,0 +1,94 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Private S3 origin and HTTPS CloudFront site for Astra Train Station
+Parameters:
+  CertificateArn:
+    Type: String
+    Description: Issued us-east-1 ACM certificate for train.sinkalan.com. Leave empty for the CloudFront preview.
+    Default: ''
+    AllowedPattern: '^$|^arn:aws:acm:us-east-1:[0-9]{12}:certificate/[a-f0-9-]+$'
+Conditions:
+  AttachDomain: !Not [!Equals [!Ref CertificateArn, '']]
+Resources:
+  GameFiles:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: sinkalan-com-train-site
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+  Access:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: sinkalan-com-train-site
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  Site:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Astra Train Station - train.sinkalan.com
+        DefaultRootObject: index.html
+        PriceClass: PriceClass_100
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        Aliases: !If [AttachDomain, [train.sinkalan.com], !Ref 'AWS::NoValue']
+        ViewerCertificate: !If
+          - AttachDomain
+          - AcmCertificateArn: !Ref CertificateArn
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2021
+          - CloudFrontDefaultCertificate: true
+        Origins:
+          - Id: Game
+            DomainName: !GetAtt GameFiles.RegionalDomainName
+            OriginAccessControlId: !GetAtt Access.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: Game
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+  CloudFrontRead:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref GameFiles
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowThisDistributionOnly
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource:
+              - !Sub '${GameFiles.Arn}/index.html'
+              - !Sub '${GameFiles.Arn}/assets/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Site}'
+Outputs:
+  Bucket:
+    Value: !Ref GameFiles
+  DistributionId:
+    Value: !Ref Site
+  Target:
+    Value: !GetAtt Site.DomainName
