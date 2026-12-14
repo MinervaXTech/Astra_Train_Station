@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Astra Train Station · Version 2</title>
+    <style>
+      body { margin: 0; background: #ffcca3; }
+      canvas { display: block; }
+      #input {
+        position: fixed;
+        bottom: 16px;
+        left: 16px;
+        padding: 7px 12px;
+        border-radius: 6px;
+        color: white;
+        background: #14152bcc;
+        font: 14px system-ui, sans-serif;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Escape releases the mouse."></canvas>
+    <output id="input">Click to look · WASD to walk</output>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

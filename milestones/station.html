@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{title}}</title>
+<style>{{styles}}</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="brand">
+      <svg width="44" height="40" viewBox="0 0 44 40" fill="none" aria-hidden="true">
+        <defs><linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffdc99"/><stop offset="1" stop-color="#ff8b72"/></linearGradient></defs>
+        <path fill="url(#sun)" d="M3 23a19 19 0 0 1 38 0H3Z"/>
+        <path stroke="#101320" stroke-width="2" d="M2 18h40M1 13h42"/>
+        <path stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M3 27h38M17 27 5 38m22-11 12 11M15 31h14M11 35h22"/>
+      </svg>
+      Astra Train Station
+    </div>
+    <div class="modes" role="group" aria-label="View mode">
+      <button id="play" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l14-8z" fill="currentColor" stroke="none"/></svg>Play
+      </button>
+      <button id="compare" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M8 5H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4m8-14h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-4"/></svg>Compare
+      </button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="layout">
+    <section class="stage" aria-labelledby="title">
+      <div class="heading">
+        <h1 id="title" aria-live="polite"></h1>
+        <a id="open" href="ep01-m02/game.html" target="_blank" rel="noopener">Open game
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
+        </a>
+      </div>
+      <div class="screen">
+        <iframe id="game" title="Play Astra Train Station" allowfullscreen></iframe>
+        <div id="split" hidden>
+          <img src="{{m02Image}}" alt="M02 with a seaside shelter and first-person camera">
+          <img class="before" src="{{m01Image}}" alt="M01 with the character on the open platform">
+          <span class="left label">M01</span><span class="right label">M02</span>
+          <div class="divider" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="m8 8-4 4 4 4m8-8 4 4-4 4"/></svg>
+          </div>
+          <input id="slider" type="range" min="0" max="100" value="61" aria-label="Reveal Milestone 1 on the left" aria-describedby="drag">
+        </div>
+      </div>
+      <div class="controls" id="controls">
+        <span><kbd>WASD</kbd> Walk</span>
+        <span id="look"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>Click or drag to look</span>
+        <span id="release"><kbd>Esc</kbd> Release</span>
+        <button id="draft" hidden>Play first draft</button>
+      </div>
+      <p id="drag" hidden>Drag the divider or use the arrow keys to compare the two starting views.</p>
+    </section>
+    <nav class="timeline" aria-label="Station milestones">
+      <h2>Milestones</h2>
+      <div class="stops">
+        <a href="/m01.html" id="m01" class="stop">
+          <img src="{{m01Image}}" alt="">
+          <span class="caption"><strong>Milestone 1</strong><time datetime="2026-12-13">13 Dec</time>
+            <span>Third person<em> · Open platform</em></span>
+          </span>
+        </a>
+        <a href="/" id="m02" class="stop">
+          <img src="{{m02Image}}" alt="">
+          <span class="caption"><strong>Milestone 2</strong><time datetime="2026-12-14">14 Dec</time>
+            <span>First person<em> · Seaside shelter</em></span>
+          </span>
+        </a>
+      </div>
+    </nav>
+  </div>
+  <section id="usage" aria-labelledby="usage-title">
+    <h2 id="usage-title">Token usage</h2>
+    <table class="usage-summary">
+      <thead><tr><th scope="col">Milestone</th><th scope="col">Total tokens</th><th scope="col">Elapsed</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><button id="usage-m01" aria-expanded="false" aria-controls="record-m01"><span aria-hidden="true"></span>Milestone 1</button></th><td>{{m01Tokens}}</td><td>{{m01Elapsed}}</td></tr>
+        <tr><th scope="row"><button id="usage-m02" aria-expanded="false" aria-controls="record-m02"><span aria-hidden="true"></span>Milestone 2</button></th><td>{{m02Tokens}}</td><td>{{m02Elapsed}}</td></tr>
+      </tbody>
+    </table>
+    {{records}}
+  </section>
+  <noscript>Enable JavaScript to play the station or compare milestones.</noscript>
+</main>
+<script>{{script}}</script>
+</body>
+</html>

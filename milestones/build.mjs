@@ -1,0 +1,168 @@
+// Run after npm run build. The original nine-file M01 snapshot lives outside the game build.
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+
+const release = '.sites-runtime/train-release';
+const original = join(release, 'original');
+const out = join(release, 'site');
+const m02 = join(out,'ep01-m02');
+const text = file => readFileSync(file, 'utf8');
+const sha = file => createHash('sha256').update(readFileSync(file)).digest('hex');
+const m01Hash = '5583b88bb696f45f3a40c14809180f9e951f88d48b0df4e867ac0386c65e9d46';
+assert.equal(sha(join(original,'index.html')),m01Hash);
+const files = ['SHA256SUMS'];
+for (const line of text(join(original,'SHA256SUMS')).trim().split('\n')) {
+  const [hash,file] = line.split('  ');
+  assert.match(file,/^[\w.-]+$/);
+  assert.equal(sha(join(original,file)),hash);
+  files.push(file);
+}
+assert.equal(files.length,9);
+mkdirSync(join(out,'ep01-m01'),{recursive:true});
+for (const file of files) cpSync(join(original,file),join(out,'ep01-m01',file));
+
+
+const origin = 'https://train.sinkalan.com';
+const cards = {
+  m01: {
+    title: 'Astra Train Station · First playable station',
+    description: 'Walk the platform in third person and compare the first draft with the approved Milestone 1 game.',
+    alt: 'A character stands beside the train on the original sunset platform.',
+  },
+  m02: {
+    title: 'Astra Train Station · Seaside station at sunset',
+    description: 'Explore a Japanese seaside station in first person. Walk alongside the train and watch the sunset from the platform shelter.',
+    alt: 'A train and a seaside shelter frame a sunset over the platform.',
+  },
+};
+mkdirSync(join(out, 'assets'), { recursive: true });
+for (const [id, card] of Object.entries(cards)) {
+  const source = `milestones/${id}-share.jpg`;
+  const path = `assets/${id}-${sha(source).slice(0, 12)}.jpg`;
+  cpSync(source, join(out, path));
+  card.image = `${origin}/${path}`;
+}
+
+// Link preview crawlers need the image URL in the initial HTML, before WebGL starts.
+function withPreview(html, path, { title, description, image, alt }) {
+  return html.replace('</title>', `</title>
+<link rel="canonical" href="${origin}${path}">
+<meta name="description" content="${description}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Astra Train Station">
+<meta property="og:url" content="${origin}${path}">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:image" content="${image}">
+<meta property="og:image:secure_url" content="${image}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${alt}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${description}">
+<meta name="twitter:image" content="${image}">
+<meta name="twitter:image:alt" content="${alt}">`);
+}
+
+mkdirSync(join(m02,'assets'),{recursive:true});
+const game = text('dist/index.html');
+const asset = game.match(/src="\/(assets\/index-[\w-]+\.js)"/)[1];
+cpSync(join('dist',asset),join(m02,asset));
+writeFileSync(join(m02,'game.html'),withPreview(game.replace('src="/assets/', 'src="./assets/'), '/ep01-m02/game.html', cards.m02));
+const csv = text('milestones/m02.csv');
+// Both milestone exports contain plain, unquoted fields.
+function readRows(source) {
+  const [fields, ...lines] = source.trim().split('\n').map(line => line.split(','));
+  return lines.map(values => {
+    assert.equal(fields.length, values.length);
+    const row = Object.fromEntries(fields.map((name,i) =>
+      [name, /^\d+$/.test(values[i]) ? Number(values[i]) : values[i]]));
+    assert.equal(row.total, row.cached_input + row.new_input + row.output);
+    return row;
+  });
+}
+const rows = readRows(csv);
+const sum = key => rows.reduce((s,r)=>s+r[key],0);
+assert.equal(sum('total'),6717056);
+const data = {
+  name:'ep01-m02', title:'Seaside station at sunset',
+  brief:'Explore the platform in first person. Follow the yellow paving into the shelter and look out over the sea.',
+  timezone:'Asia/Kuala_Lumpur', start:rows[0].start_myt, end:rows.at(-1).end_myt,
+  game:'game.html', previous_game:'../after.html',
+  checks:'The movement tests covered the shelter entrance, all four columns, the bench, platform edges and train. All 64 checks passed at the two simulated frame intervals.',
+  scope:'M02 includes the shelter, seaside scene, testing and screenshots. The total includes cached input once and excludes M01, automated approval reviews and deployment.',
+  total_tokens:sum('total'), rows
+};
+writeFileSync(join(m02,'usage.csv'),csv);
+writeFileSync(join(m02,'milestone.json'),JSON.stringify(data,null,2)+'\n');
+const checksums = ['game.html',asset,'usage.csv','milestone.json'].map(file=>sha(join(m02,file))+'  '+file);
+writeFileSync(join(m02,'SHA256SUMS'),checksums.join('\n')+'\n');
+
+const first = JSON.parse(text(join(original,'milestone.json')));
+const firstRows = readRows(text(join(original,'usage.csv')));
+assert.equal(firstRows.length, first.turns.length);
+const firstCode = firstRows.slice(0, first.last_code_turn);
+const total = (list, field) => list.reduce((value,r) => value + r[field],0);
+assert.equal(total(firstCode,'total'),3655861);
+const number = n => n.toLocaleString('en-US');
+const time = ms => {
+  const seconds = Math.round(ms / 1000);
+  return Math.floor(seconds/60)+'m '+String(seconds%60).padStart(2,'0')+'s';
+};
+const escapeHTML = str => str.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+
+const elapsed = list => Date.parse(list.at(-1).end_myt) - Date.parse(list[0].start_myt);
+
+function record(id, label, list, included, scope, links) {
+  const body = list.map((r,i) => `
+    ${i===included.length ? '<tr class="excluded"><th colspan="7">Follow-up checks · excluded from the summary</th></tr>' : ''}
+    <tr><th scope="row">${escapeHTML(r.checkpoint ?? first.turns[i])}</th>
+    <td>${r.start_myt.slice(11,19)}</td><td>${time(r.duration_ms)}</td>
+    <td>${number(r.cached_input)}</td><td>${number(r.new_input)}</td>
+    <td>${number(r.output)}</td><td>${number(r.total)}</td></tr>`).join('');
+  return `<section class="record" id="record-${id}" aria-labelledby="record-title-${id}" hidden>
+    <h3 id="record-title-${id}">${label}</h3>
+    <p>${scope}</p>
+    <p>Elapsed time ${time(elapsed(included))} · Active time ${time(total(included,'duration_ms'))} · ${total(included,'calls')} model calls</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="${label} usage">
+      <table>
+        <thead><tr><th>Work</th><th>Start · MYT</th><th>Duration</th><th>Cached input</th><th>New input</th><th>Output</th><th>Tokens</th></tr></thead>
+        <tbody>${body}</tbody>
+        <tfoot><tr><th scope="row" colspan="3">Included in summary</th>
+          ${['cached_input','new_input','output','total'].map(key=>`<td>${number(total(included,key))}</td>`).join('')}
+        </tr></tfoot>
+      </table>
+    </div>
+    <div class="links">${links.map(([href,name])=>`<a href="${href}">${name}</a>`).join('')}</div>
+  </section>`;
+}
+
+const records = record('m01', 'M01 · First playable station', firstRows, firstCode,
+  'The total covers the first 11 turns through the final code change. Counts include cached input and exclude automated approval reviews.',
+  [['usage.csv','Usage CSV'],['milestone.json','Milestone record'],['before-source.zip','Draft source'],['after-source.zip','Approved source'],['ep01-m01/SHA256SUMS','Checksums'],['ep01-m01/index.html','Original archive']])
+  + record('m02', 'M02 · Seaside station at sunset', rows, rows, data.scope,
+    [['ep01-m02/usage.csv','Usage CSV'],['ep01-m02/milestone.json','Milestone record'],['ep01-m02/SHA256SUMS','Checksums']]);
+
+// Both public entry points share one interface and keep their original share cards.
+const template = text('milestones/station.html');
+const styles = text('milestones/station.css');
+const script = text('milestones/station.js');
+for (const id of ['m01','m02']) {
+  const path = id === 'm01' ? '/m01.html' : '/';
+  const html = template
+    .replace('{{styles}}', () => styles)
+    .replace('{{script}}', () => script)
+    .replace('{{title}}', cards[id].title)
+    .replace('{{records}}', () => records)
+    .replaceAll('{{m01Image}}', new URL(cards.m01.image).pathname)
+    .replaceAll('{{m02Image}}', new URL(cards.m02.image).pathname)
+    .replace('{{m01Tokens}}', number(total(firstCode,'total')))
+    .replace('{{m02Tokens}}', number(data.total_tokens))
+    .replace('{{m01Elapsed}}', time(elapsed(firstCode)))
+    .replace('{{m02Elapsed}}', time(elapsed(rows)));
+  writeFileSync(join(out, id==='m01' ? 'm01.html' : 'index.html'), withPreview(html,path,cards[id]));
+}
