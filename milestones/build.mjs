@@ -109,6 +109,29 @@ const sum = key => rows.reduce((s,r)=>s+r[key],0);
 assert.equal(sum('total'),6717056);
 assert.equal(data.total_tokens,sum('total'));
 
+const m03Csv = text('milestones/m03.csv');
+const m03Rows = readRows(m03Csv);
+const m03Total = m03Rows.reduce((sum, row) => sum + row.total, 0);
+const m03Scope = 'Five completed development turns cover the train exterior, coast, soundscape and sliding doors. Counts include cached input once. Publishing, timeline updates and automated reviews are outside the total.';
+const m03Data = {
+  name: 'ep01-m03',
+  title: 'Local train at sunset',
+  timezone: 'Asia/Kuala_Lumpur',
+  start: m03Rows[0].start_myt,
+  end: m03Rows.at(-1).end_myt,
+  game: 'game.html',
+  previous_game: '../ep01-m02/game.html',
+  game_commit: '1d8444debc95f1ab699f6caba44d64dfe6c5bf78',
+  scope: m03Scope,
+  measurement_gap: 'One automated review has no usage count. Development counts are complete.',
+  total_tokens: m03Total,
+  rows: m03Rows,
+};
+writeFileSync(join(m03,'usage.csv'),m03Csv);
+writeFileSync(join(m03,'milestone.json'),JSON.stringify(m03Data,null,2)+'\n');
+const m03Checksums = ['game.html',asset,'usage.csv','milestone.json'].map(file=>sha(join(m03,file))+'  '+file);
+writeFileSync(join(m03,'SHA256SUMS'),m03Checksums.join('\n')+'\n');
+
 const first = JSON.parse(text(join(original,'milestone.json')));
 const firstRows = readRows(text(join(original,'usage.csv')));
 assert.equal(firstRows.length, first.turns.length);
@@ -118,7 +141,10 @@ assert.equal(total(firstCode,'total'),3655861);
 const number = n => n.toLocaleString('en-US');
 const time = ms => {
   const seconds = Math.round(ms / 1000);
-  return Math.floor(seconds/60)+'m '+String(seconds%60).padStart(2,'0')+'s';
+  const hours = Math.floor(seconds/3600);
+  const minutes = Math.floor(seconds/60)%60;
+  const duration = minutes+'m '+String(seconds%60).padStart(2,'0')+'s';
+  return hours ? hours+'h '+duration : duration;
 };
 const escapeHTML = str => str.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 
@@ -152,7 +178,9 @@ const records = record('m01', 'M01 · First playable station', firstRows, firstC
   'The total covers the first 11 turns through the final code change. Counts include cached input and exclude automated approval reviews.',
   [['usage.csv','Usage CSV'],['milestone.json','Milestone record'],['before-source.zip','Draft source'],['after-source.zip','Approved source'],['ep01-m01/SHA256SUMS','Checksums'],['ep01-m01/index.html','Original archive']])
   + record('m02', 'M02 · Seaside station at sunset', rows, rows, data.scope,
-    [['ep01-m02/usage.csv','Usage CSV'],['ep01-m02/milestone.json','Milestone record'],['ep01-m02/SHA256SUMS','Checksums']]);
+    [['ep01-m02/usage.csv','Usage CSV'],['ep01-m02/milestone.json','Milestone record'],['ep01-m02/SHA256SUMS','Checksums']])
+  + record('m03', 'M03 · Local train at sunset', m03Rows, m03Rows, m03Scope,
+    [['ep01-m03/usage.csv','Usage CSV'],['ep01-m03/milestone.json','Milestone record'],['ep01-m03/SHA256SUMS','Checksums']]);
 
 // The newest milestone opens at the root. Each earlier milestone has its own URL.
 const template = text('milestones/station.html');
@@ -176,7 +204,9 @@ for (const [id, { path, heading, game }] of Object.entries(entries)) {
     .replaceAll('{{m02Image}}', new URL(cards.m02.image).pathname)
     .replace('{{m01Tokens}}', number(total(firstCode,'total')))
     .replace('{{m02Tokens}}', number(data.total_tokens))
+    .replace('{{m03Tokens}}', number(m03Total))
     .replace('{{m01Elapsed}}', time(elapsed(firstCode)))
-    .replace('{{m02Elapsed}}', time(elapsed(rows)));
+    .replace('{{m02Elapsed}}', time(elapsed(rows)))
+    .replace('{{m03Elapsed}}', time(elapsed(m03Rows)));
   writeFileSync(join(out, path === '/' ? 'index.html' : path.slice(1)), withPreview(html,path,cards[id]));
 }

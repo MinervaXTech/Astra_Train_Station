@@ -47,7 +47,7 @@ function select(id) {
   render();
 }
 function showUsage(id) {
-  for (const key of ['m01', 'm02']) {
+  for (const key of Object.keys(versions)) {
     const open = key === id;
     el('usage-' + key).setAttribute('aria-expanded', String(open));
     el('record-' + key).hidden = !open;
@@ -55,11 +55,11 @@ function showUsage(id) {
 }
 
 function fromLocation() {
-  showUsage(null);
-  const entry = Object.keys(versions).find(id => el(id).pathname === location.pathname);
-  select(entry ?? 'm03');
+  const entry = Object.keys(versions).find(id => el(id).pathname === location.pathname) ?? 'm03';
+  select(entry);
+  showUsage(location.hash === '#usage' ? entry : null);
 }
-for (const id of ['m01', 'm02']) {
+for (const id of Object.keys(versions)) {
   const usage = el('usage-' + id);
   usage.closest('tr').onclick = event => {
     if (!usage.contains(event.target)) usage.click();
