@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+import { makeTrain } from './train.js';
 import { createCoast } from './coast.js';
 import { bulb, canvasTexture, concrete, edge, flare, paving, ridge, steel, wood } from './materials.js';
 
@@ -30,68 +31,6 @@ function row(scene, size, [x, y, z], count, spacing, color) {
   boxes.receiveShadow = boxes.castShadow = !material.isMeshBasicMaterial;
   scene.add(boxes);
   return boxes;
-}
-
-function makeTrain(scene, trackX) {
-  const train = new THREE.Group();
-  train.position.set(trackX, 0, 18); // Front of the train
-  scene.add(train);
-  // Keep the original train envelope while picking up the colours of the sunset.
-  const glass = new THREE.MeshBasicMaterial({
-    map: canvasTexture(256, 256, paint => {
-      const reflection = paint.createLinearGradient(0, 0, 0, 256);
-      reflection.addColorStop(0, '#302f48');
-      reflection.addColorStop(.62, '#675265');
-      reflection.addColorStop(.8, '#cc805d');
-      reflection.addColorStop(1, '#53394a');
-      paint.fillStyle = reflection;
-      paint.fillRect(0, 0, 256, 256);
-      paint.fillStyle = '#312c4199';
-      for (const x of [24, 97, 218]) paint.fillRect(x,0,8,256);
-      paint.fillRect(0,193,256,63);
-      paint.fillRect(24,153,78,70);
-      paint.fillStyle = '#ffb96f';
-      paint.fillRect(48,41,54,4);
-      paint.fillRect(154,41,54,4);
-      paint.fillStyle = '#ffdab825';
-      paint.transform(1,0,-.44,1,0,0);
-      for (const x of [98,119,216]) paint.fillRect(x,0,14,256);
-    }),
-  });
-  const blue = 0x24283c;
-  const stripe = 0xd54b2d;
-  for (let car = 0; car < 3; car++) {
-    const z = -8-car*16;
-    box(train, [2.8, 1, 15], [0, -.39, z], blue);
-    box(train, [3.3, 3.06, 15.9], [0, 1.57, z], 0xffedcf, .28);
-    box(train, [3.32, .32, 15.92], [0, .6, z], stripe, .1);
-    box(train, [2.9, .2, 15.5], [0, 3.1, z], 0x657089, .1);
-    row(train,[.09,1.35,1.64],[1.65,1.8,z-7],8,2,blue);
-    row(train,[.05,1.16,1.45],[1.7,1.8,z-7],8,2,glass);
-    for (let i=-7; i<=7; i+=2) {
-      box(train,[.045,.036,1.49],[1.702,1.99,z+i],steel);
-      box(train,[.018,2.65,.021],[1.65,1.55,z+i+.93],edge);
-    }
-  }
-  box(train, [3,1.65,.22], [0,1.91,-.08], blue, .11);
-  for (const side of [-1,1]) {
-    box(train,[1.32,1.2,.03],[side*.72,1.87,.037],glass);
-    box(train,[.026,.86,.022],[side*.84,1.53,.067],steel).rotation.z = .39*side;
-    box(train,[.052,.45,.022],[side*.755,1.74,.067],steel).rotation.z = .39*side;
-    box(train,[.58,.26,.09],[side*1.06,.59,0],steel);
-    for (const dx of [-.126,.126]) {
-      const x = side*1.06+dx;
-      box(train,[.19,.168,.032],[x,.59,.056],bulb,.014);
-      flare(train,[x,.59,.08],.84);
-    }
-    box(train,[.54,.49,.42],[side*1.05,-.15,-.26],steel);
-    box(train,[.09,.56,.18],[side*.48,-.23,-.19],edge).rotation.z = side*.16;
-  }
-  box(train,[2.96,.068,.12],[0,.146,-.05],edge);
-  box(train,[.72,.39,.52],[0,-.18,-.21],steel);
-  box(train,[.42,.18,.022],[0,-.18,.061],blue);
-  batchFittings(train);
-  return train;
 }
 
 // Pack repeated fittings together without changing their parent's local bounds.
@@ -313,7 +252,7 @@ function railings(scene) {
   for (const z of [-29.94,29.94]) span(-3.54,z,3.54,z);
 }
 
-function railBed(scene) {
+function railBed(scene, sky) {
   const trackX = -5.05;
   box(scene, [7, 1.55, 108], [-7.1, -1.985, 0], concrete(7, 108));
   const wall = concrete(106, 3.4);
@@ -338,11 +277,11 @@ function railBed(scene) {
     for (let i=0; i<5; i++) box(scene,[.115,.036,.115],[trackX,4.92+.064*i,z],edge);
   }
   for (const y of [4.32, 5.31, 5.73]) box(scene,[.023,.023,104],[trackX,y,0],steel);
-  return makeTrain(scene, trackX);
+  return makeTrain(scene, trackX, sky);
 }
 
 export function createStation(scene) {
-  createCoast(scene);
+  const sky = createCoast(scene);
   const platform = box(scene, [7.2,1.2,60], [0,-.6,0], concrete(7.2,60));
   // Continue the sea wall beneath the planted edges, outside the walkable surface.
   box(scene,[7.85,2.52,60], [.325,-1.55,0],concrete(7.85,60));
@@ -355,7 +294,7 @@ export function createStation(scene) {
   row(scene, [.32,.014,.975], [-3.43,.005,-29.5],60,1,concrete(.32,1));
   tactilePath(scene);
   railings(scene);
-  const train = railBed(scene);
+  const { train, doors } = railBed(scene, sky);
   for (let z=-28; z<=12; z+=8) {
     box(scene, [.095,4.13,.095],[3.56,.865,z],steel);
     box(scene, [1.03,.082,.12],[3.1,2.9,z],steel);
@@ -363,7 +302,7 @@ export function createStation(scene) {
     flare(scene,[3,2.8,z],.83);
   }
   batchFittings(scene);
-  return { platform, train, shelter: makeShelter(scene) };
+  return { platform, train, doors, shelter: makeShelter(scene) };
 }
 
 export function createPlayer() {

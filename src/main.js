@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setupSound } from './sound.js';
 import { createStation } from './station.js';
 
 const scene = new THREE.Scene();
@@ -46,7 +47,7 @@ function tuneResolution(seconds) {
   }
 }
 
-const { platform, train, shelter } = createStation(scene);
+const { platform, train, shelter, doors } = createStation(scene);
 
 // Leave room for the player's body on both sides of each boundary.
 const radius = 0.4;
@@ -59,6 +60,10 @@ const obstacles = [train, ...shelter.solids].map(mesh =>
 
 const canvas = renderer.domElement;
 const input = document.querySelector('#input');
+setupSound(canvas, document.querySelector('#sound'));
+const doorHint = document.querySelector('#door-hint');
+const doorAction = doorHint.querySelector('span');
+let nearbyDoor;
 const held = new Set();
 const tapped = new Set();
 const controls = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D' };
@@ -113,6 +118,10 @@ showInput();
 
 window.addEventListener('keydown', event => {
   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+  if (event.code === 'KeyE' || event.key.toLowerCase() === 'e') {
+    if (nearbyDoor) nearbyDoor.open = !nearbyDoor.open;
+    return;
+  }
   const key = movementKey(event);
   if (!key) return;
   held.add(key);
@@ -177,6 +186,15 @@ function frame(time) {
     }
   }
 
+  const nextDoor = doors.update(camera.position, seconds);
+  if (nextDoor !== nearbyDoor) {
+    nearbyDoor = nextDoor;
+    doorHint.hidden = !nearbyDoor;
+  }
+  if (nearbyDoor) {
+    const action = nearbyDoor.open ? 'close' : 'open';
+    if (doorAction.textContent !== action) doorAction.textContent = action;
+  }
   renderer.render(scene, camera);
 }
 

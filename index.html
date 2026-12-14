@@ -7,22 +7,40 @@
     <style>
       body { margin: 0; background: #ffcca3; }
       canvas { display: block; }
-      #input {
+      #input, #sound, #door-hint {
         position: fixed;
         bottom: 16px;
-        left: 16px;
         padding: 7px 12px;
         border-radius: 6px;
         color: white;
         background: #14152bcc;
         font: 14px system-ui, sans-serif;
+      }
+      #input { left: 16px; pointer-events: none; }
+      #door-hint {
+        left: 50%;
+        bottom: 68px;
+        transform: translateX(-50%);
+        white-space: nowrap;
         pointer-events: none;
+      }
+      #sound { right: 16px; border: 0; cursor: pointer; }
+      #sound:hover { background: #14152bf2; }
+      #sound:focus-visible { outline: 2px solid #ffe4aa; outline-offset: 2px; }
+      kbd { margin-left: 4px; padding: 1px 4px; border: 1px solid #ffe4aa99; border-radius: 3px; color: #ffe4aa; font: 12px system-ui, sans-serif; }
+      @media (max-width: 380px) {
+        #sound { bottom: 54px; }
+        #door-hint { bottom: 100px; }
       }
     </style>
   </head>
   <body>
     <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Escape releases the mouse."></canvas>
     <output id="input">Click to look · WASD to walk</output>
+    <output id="door-hint" hidden>Press <kbd>E</kbd> to <span>open</span></output>
+    <button id="sound" type="button" aria-keyshortcuts="M">
+      <span>Mute</span> <kbd aria-hidden="true">M</kbd>
+    </button>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
