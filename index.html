@@ -3,9 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Astra Train Station · Episode 1</title>
+    <title>Astra Train Station · Version 2</title>
     <style>
-      body { margin: 0; background: #ffcca3 url("/src/sky.svg") center top / cover; }
+      body { margin: 0; background: #ffcca3; }
       canvas { display: block; }
       #input {
         position: fixed;
@@ -21,8 +21,8 @@
     </style>
   </head>
   <body>
-    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Use WASD to walk."></canvas>
-    <output id="input">Click to focus</output>
+    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Escape releases the mouse."></canvas>
+    <output id="input">Click to look · WASD to walk</output>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

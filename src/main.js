@@ -1,14 +1,22 @@
 import * as THREE from 'three';
-import { createStation, createPlayer } from './station.js';
+import { createStation } from './station.js';
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 180);
+const camera = new THREE.PerspectiveCamera(64, 1, 0.1, 600);
+camera.position.set(-1.22, 1.54, 28.45); // The original player's eye height.
+camera.rotation.order = 'YXZ'; // Turn around world up before looking up or down.
+
 const renderer = new THREE.WebGLRenderer({
   canvas: document.querySelector('#game'),
   powerPreference: 'high-performance',
-  alpha: true, // Show the sky behind the scene.
   antialias: true,
 });
+
+// The station and sunset are stationary. Render their shadows only once.
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 
 let renderScale = 1;
 
@@ -32,21 +40,22 @@ function tuneResolution(seconds) {
   if (sampleFrames === 18) {
     const fps = sampleFrames / sampleTime;
     if (fps >= 40) return;
-    // Reduce the 3D pixel count on slow devices. The sky and text stay sharp.
+    // Reduce the 3D pixel count on slow devices. The HTML controls stay sharp.
     renderScale = Math.max(0.5, Math.sqrt(fps / 45));
     resize();
   }
 }
 
-const { platform, train } = createStation(scene);
-const player = createPlayer();
-player.position.set(-1.1, 0, 23);
-scene.add(player);
+const { platform, train, shelter } = createStation(scene);
 
 // Leave room for the player's body on both sides of each boundary.
 const radius = 0.4;
-const floor = new THREE.Box3().setFromObject(platform);
-const obstacle = new THREE.Box3().setFromObject(train).expandByScalar(radius);
+scene.updateMatrixWorld();
+const floor = new THREE.Box3().setFromObject(platform).expandByScalar(-radius);
+const deck = new THREE.Box3().setFromObject(shelter.deck).expandByScalar(-radius);
+const obstacles = [train, ...shelter.solids].map(mesh =>
+  new THREE.Box3().setFromObject(mesh).expandByScalar(radius),
+);
 
 const canvas = renderer.domElement;
 const input = document.querySelector('#input');
@@ -60,20 +69,47 @@ function movementKey(event) {
   return ['W', 'A', 'S', 'D'].includes(key) ? key : null;
 }
 
+const pitchLimit = THREE.MathUtils.degToRad(80);
+const sensitivity = 0.002;
+let dragOnly = !canvas.requestPointerLock;
+
 function showInput() {
-  const focused = document.hasFocus() && document.activeElement === canvas;
-  input.textContent = held.size ? [...held].join(' + ') : (focused ? 'WASD to walk' : 'Click to focus');
+  const hint = document.pointerLockElement === canvas
+    ? 'WASD to walk · Esc to release'
+    : dragOnly ? 'Drag to look · WASD to walk' : 'Click to look · WASD to walk';
+  input.textContent = held.size ? [...held].join(' + ') : hint;
 }
 
-canvas.addEventListener('pointerdown', () => canvas.focus());
-canvas.addEventListener('focus', showInput);
-canvas.addEventListener('blur', showInput);
-window.addEventListener('focus', showInput);
-window.addEventListener('blur', () => {
+function clearInput() {
   held.clear();
   tapped.clear();
   showInput();
+}
+
+canvas.addEventListener('click', async () => {
+  canvas.focus();
+  if (dragOnly || document.pointerLockElement === canvas) return;
+  try {
+    await canvas.requestPointerLock();
+  } catch {
+    // Embedded browsers may block pointer lock. Keep drag-to-look available.
+    dragOnly = true;
+    showInput();
+  }
 });
+document.addEventListener('pointerlockchange', clearInput);
+window.addEventListener('blur', clearInput);
+document.addEventListener('mousemove', event => {
+  const locked = document.pointerLockElement === canvas;
+  const dragging = event.target === canvas && (event.buttons & 1);
+  if (!locked && !dragging) return;
+
+  camera.rotation.y -= event.movementX * sensitivity;
+  camera.rotation.x = THREE.MathUtils.clamp(
+    camera.rotation.x - event.movementY * sensitivity, -pitchLimit, pitchLimit,
+  );
+});
+showInput();
 
 window.addEventListener('keydown', event => {
   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
@@ -92,23 +128,28 @@ function pressed(key) {
   return Number(held.has(key) || tapped.has(key));
 }
 
-// Resolve one axis at a time so diagonal movement slides along the train.
+// The shared edge is open only across the width of the shelter entrance.
+// Resolve one axis at a time to slide along the train, posts and bench.
 function moveAlong(axis, distance) {
-  const position = player.position;
-  position[axis] = THREE.MathUtils.clamp(
-    position[axis] + distance,
-    floor.min[axis] + radius,
-    floor.max[axis] - radius,
-  );
-  const { min, max } = obstacle;
-  if (position.x > min.x && position.x < max.x &&
-      position.z > min.z && position.z < max.z) {
-    position[axis] = distance > 0 ? obstacle.min[axis] : obstacle.max[axis];
+  const position = camera.position;
+  if (axis === 'x') {
+    const atDeck = position.z >= deck.min.z && position.z <= deck.max.z;
+    position.x = THREE.MathUtils.clamp(position.x + distance, floor.min.x,
+      atDeck ? deck.max.x : floor.max.x);
+  } else {
+    const bounds = position.x > floor.max.x ? deck : floor;
+    position.z = THREE.MathUtils.clamp(position.z + distance, bounds.min.z, bounds.max.z);
+  }
+  for (const { min, max } of obstacles) {
+    if (position.x > min.x && position.x < max.x &&
+        position.z > min.z && position.z < max.z) {
+      position[axis] = distance > 0 ? min[axis] : max[axis];
+    }
   }
 }
 
 const direction = new THREE.Vector3();
-const speed = 20; // World units per second
+const speed = 10; // World units per second
 let previousTime;
 
 function frame(time) {
@@ -125,7 +166,8 @@ function frame(time) {
   tapped.clear();
 
   if (direction.lengthSq() > 0) {
-    player.rotation.y = Math.atan2(-direction.x, -direction.z);
+    // Rotate the movement vector by yaw only so looking up never lifts us.
+    direction.applyAxisAngle(camera.up, camera.rotation.y);
     // Check collisions at least once per player radius, even at high speed.
     const steps = Math.max(1, Math.ceil(speed * seconds / radius));
     const distance = speed * seconds / steps;
@@ -135,9 +177,6 @@ function frame(time) {
     }
   }
 
-  const { x, z } = player.position;
-  camera.position.set(x, 3.1, z + 5.6);
-  camera.lookAt(x, 1.45, z - 4.8);
   renderer.render(scene, camera);
 }
 
