@@ -32,8 +32,8 @@
   <div class="layout">
     <section class="stage" aria-labelledby="title">
       <div class="heading">
-        <h1 id="title" aria-live="polite"></h1>
-        <a id="open" href="ep01-m02/game.html" target="_blank" rel="noopener">Open game
+        <h1 id="title" aria-live="polite">{{heading}}</h1>
+        <a id="open" href="{{game}}" target="_blank" rel="noopener">Open game
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
         </a>
       </div>
@@ -53,6 +53,8 @@
         <span><kbd>WASD</kbd> Walk</span>
         <span id="look"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>Click or drag to look</span>
         <span id="release"><kbd>Esc</kbd> Release</span>
+        <span id="doors" hidden><kbd>E</kbd> Doors</span>
+        <span id="mute" hidden><kbd>M</kbd> Mute</span>
         <button id="draft" hidden>Play first draft</button>
       </div>
       <p id="drag" hidden>Drag the divider or use the arrow keys to compare the two starting views.</p>
@@ -66,10 +68,16 @@
             <span>Third person<em> · Open platform</em></span>
           </span>
         </a>
-        <a href="/" id="m02" class="stop">
+        <a href="/m02.html" id="m02" class="stop">
           <img src="{{m02Image}}" alt="">
           <span class="caption"><strong>Milestone 2</strong><time datetime="2026-12-14">14 Dec</time>
             <span>First person<em> · Seaside shelter</em></span>
+          </span>
+        </a>
+        <a href="/" id="m03" class="stop">
+          <img src="{{m03Image}}" alt="">
+          <span class="caption"><strong>Milestone 3</strong><time datetime="2026-12-14">14 Dec</time>
+            <span>Local train<em> · Sliding doors</em></span>
           </span>
         </a>
       </div>
@@ -82,6 +90,7 @@
       <tbody>
         <tr><th scope="row"><button id="usage-m01" aria-expanded="false" aria-controls="record-m01"><span aria-hidden="true"></span>Milestone 1</button></th><td>{{m01Tokens}}</td><td>{{m01Elapsed}}</td></tr>
         <tr><th scope="row"><button id="usage-m02" aria-expanded="false" aria-controls="record-m02"><span aria-hidden="true"></span>Milestone 2</button></th><td>{{m02Tokens}}</td><td>{{m02Elapsed}}</td></tr>
+        <tr><th scope="row">Milestone 3</th><td colspan="2">Usage pending</td></tr>
       </tbody>
     </table>
     {{records}}

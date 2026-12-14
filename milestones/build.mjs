@@ -8,6 +8,7 @@ const release = '.sites-runtime/train-release';
 const original = join(release, 'original');
 const out = join(release, 'site');
 const m02 = join(out,'ep01-m02');
+const m03 = join(out,'ep01-m03');
 const text = file => readFileSync(file, 'utf8');
 const sha = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const m01Hash = '5583b88bb696f45f3a40c14809180f9e951f88d48b0df4e867ac0386c65e9d46';
@@ -30,6 +31,11 @@ const cards = {
     title: 'Astra Train Station · First playable station',
     description: 'Walk the platform in third person and compare the first draft with the approved Milestone 1 game.',
     alt: 'A character stands beside the train on the original sunset platform.',
+  },
+  m03: {
+    title: 'Astra Train Station · Local train at sunset',
+    description: 'Walk beside a Japanese commuter train, listen to the surf and open a passenger door to see the warm interior.',
+    alt: 'An open train door casts warm light onto the seaside platform.',
   },
   m02: {
     title: 'Astra Train Station · Seaside station at sunset',
@@ -68,12 +74,25 @@ function withPreview(html, path, { title, description, image, alt }) {
 <meta name="twitter:image:alt" content="${alt}">`);
 }
 
-mkdirSync(join(m02,'assets'),{recursive:true});
+// M02 is already archived. Verify it before building the latest game.
+const m02Sum = '3942f3a944fcdc6c7434afca4eecf5276bede3ad039fe4780380e4ec9e35b64f';
+assert.equal(sha(join(m02,'SHA256SUMS')),m02Sum);
+for (const line of text(join(m02,'SHA256SUMS')).trim().split('\n')) {
+  const [hash,file] = line.split('  ');
+  assert.equal(sha(join(m02,file)),hash);
+}
+const csv = text(join(m02,'usage.csv'));
+const data = JSON.parse(text(join(m02,'milestone.json')));
+
+mkdirSync(join(m03,'assets'),{recursive:true});
 const game = text('dist/index.html');
 const asset = game.match(/src="\/(assets\/index-[\w-]+\.js)"/)[1];
-cpSync(join('dist',asset),join(m02,asset));
-writeFileSync(join(m02,'game.html'),withPreview(game.replace('src="/assets/', 'src="./assets/'), '/ep01-m02/game.html', cards.m02));
-const csv = text('milestones/m02.csv');
+cpSync(join('dist',asset),join(m03,asset));
+const gameHTML = game
+  .replace('src="/assets/', 'src="./assets/')
+  .replace('<title>Astra Train Station · Version 2</title>', '<title>Astra Train Station · Milestone 3</title>');
+writeFileSync(join(m03,'game.html'),withPreview(gameHTML, '/ep01-m03/game.html', cards.m03));
+
 // Both milestone exports contain plain, unquoted fields.
 function readRows(source) {
   const [fields, ...lines] = source.trim().split('\n').map(line => line.split(','));
@@ -88,19 +107,7 @@ function readRows(source) {
 const rows = readRows(csv);
 const sum = key => rows.reduce((s,r)=>s+r[key],0);
 assert.equal(sum('total'),6717056);
-const data = {
-  name:'ep01-m02', title:'Seaside station at sunset',
-  brief:'Explore the platform in first person. Follow the yellow paving into the shelter and look out over the sea.',
-  timezone:'Asia/Kuala_Lumpur', start:rows[0].start_myt, end:rows.at(-1).end_myt,
-  game:'game.html', previous_game:'../after.html',
-  checks:'The movement tests covered the shelter entrance, all four columns, the bench, platform edges and train. All 64 checks passed at the two simulated frame intervals.',
-  scope:'M02 includes the shelter, seaside scene, testing and screenshots. The total includes cached input once and excludes M01, automated approval reviews and deployment.',
-  total_tokens:sum('total'), rows
-};
-writeFileSync(join(m02,'usage.csv'),csv);
-writeFileSync(join(m02,'milestone.json'),JSON.stringify(data,null,2)+'\n');
-const checksums = ['game.html',asset,'usage.csv','milestone.json'].map(file=>sha(join(m02,file))+'  '+file);
-writeFileSync(join(m02,'SHA256SUMS'),checksums.join('\n')+'\n');
+assert.equal(data.total_tokens,sum('total'));
 
 const first = JSON.parse(text(join(original,'milestone.json')));
 const firstRows = readRows(text(join(original,'usage.csv')));
@@ -147,16 +154,23 @@ const records = record('m01', 'M01 · First playable station', firstRows, firstC
   + record('m02', 'M02 · Seaside station at sunset', rows, rows, data.scope,
     [['ep01-m02/usage.csv','Usage CSV'],['ep01-m02/milestone.json','Milestone record'],['ep01-m02/SHA256SUMS','Checksums']]);
 
-// Both public entry points share one interface and keep their original share cards.
+// The newest milestone opens at the root. Each earlier milestone has its own URL.
 const template = text('milestones/station.html');
 const styles = text('milestones/station.css');
 const script = text('milestones/station.js');
-for (const id of ['m01','m02']) {
-  const path = id === 'm01' ? '/m01.html' : '/';
+const entries = {
+  m01: { path: '/m01.html', heading: 'First playable station', game: 'after.html' },
+  m02: { path: '/m02.html', heading: 'Seaside station at sunset', game: 'ep01-m02/game.html' },
+  m03: { path: '/', heading: 'Local train at sunset', game: 'ep01-m03/game.html' },
+};
+for (const [id, { path, heading, game }] of Object.entries(entries)) {
   const html = template
     .replace('{{styles}}', () => styles)
     .replace('{{script}}', () => script)
     .replace('{{title}}', cards[id].title)
+    .replace('{{heading}}', heading)
+    .replace('{{game}}', game)
+    .replaceAll('{{m03Image}}', new URL(cards.m03.image).pathname)
     .replace('{{records}}', () => records)
     .replaceAll('{{m01Image}}', new URL(cards.m01.image).pathname)
     .replaceAll('{{m02Image}}', new URL(cards.m02.image).pathname)
@@ -164,5 +178,5 @@ for (const id of ['m01','m02']) {
     .replace('{{m02Tokens}}', number(data.total_tokens))
     .replace('{{m01Elapsed}}', time(elapsed(firstCode)))
     .replace('{{m02Elapsed}}', time(elapsed(rows)));
-  writeFileSync(join(out, id==='m01' ? 'm01.html' : 'index.html'), withPreview(html,path,cards[id]));
+  writeFileSync(join(out, path === '/' ? 'index.html' : path.slice(1)), withPreview(html,path,cards[id]));
 }

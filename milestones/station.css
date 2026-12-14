@@ -66,12 +66,12 @@ h2 { display: flex; align-items: center; font-size: 1.22rem; font-weight: 640; l
 .controls span { gap: 8px }
 kbd { font: 500 .82rem/1.5 ui-monospace,monospace; border: 1px solid #444b61; border-bottom-width: 2px; padding: 1px 6px; border-radius: 5px; color: #e3e5ed; background: var(--panel) }
 .timeline { display: flex; flex-direction: column }
-.stops { display: grid; gap: 18px; padding-left: 26px; flex: 1; grid-template-rows: 1fr 1fr }
+.stops { display: grid; gap: 18px; padding-left: 26px; flex: 1; grid-template-rows: repeat(3,1fr) }
 .stop { position: relative; border: 1px solid var(--line); border-radius: 13px; padding: 6px; background: var(--panel); text-decoration: none; color: var(--paper); display: flex; flex-direction: column }
 .stop:hover { border-color: #8e92a7 }
 .stop[aria-current] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: #2b2430 }
-.stop::before,.stop:first-child::after { content: ""; position: absolute; left: -20px; top: 50%; background: #515870 }
-.stop:first-child::after { width: 2px; height: calc(100% + 20px) }
+.stop::before,.stop:not(:last-child)::after { content: ""; position: absolute; left: -20px; top: 50%; background: #515870 }
+.stop:not(:last-child)::after { width: 2px; height: calc(100% + 20px) }
 .stop::before { z-index: 1; transform: translate(-6px,-50%); width: 10px; height: 10px; border: 2px solid #798098; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px var(--ink) }
 .stop[aria-current]::before { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px #473341 }
 .stop img { width: 100%; height: 0; min-height: 105px; flex-grow: 1; object-fit: cover; border-radius: 8px }
@@ -86,8 +86,8 @@ kbd { font: 500 .82rem/1.5 ui-monospace,monospace; border: 1px solid #444b61; bo
 .usage-summary th:first-child { width: 50%; padding-left: 24px }
 .usage-summary th:last-child,.usage-summary td:last-child { padding-right: 24px }
 .usage-summary td { font-weight: 600 }
-.usage-summary tbody tr { cursor: pointer }
-.usage-summary tbody tr:hover { background: #22273a }
+.usage-summary tbody tr:has(button) { cursor: pointer }
+.usage-summary tbody tr:has(button):hover { background: #22273a }
 .usage-summary tbody tr:last-child > * { border-bottom: 0 }
 .usage-summary button { width: 100%; padding: 7px 0; text-align: left }
 .usage-summary button span {
@@ -113,8 +113,8 @@ tfoot { color: var(--accent) }
   .layout { grid-template-columns: 1fr; gap: 22px }
   .timeline { grid-row: 1 }
   .timeline h2 { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden }
-  .stops { grid-template-columns: 1fr 1fr; grid-template-rows: auto; gap: 30px; padding: 0 }
-  .stop:first-child::after { width: 30px; height: 2px; left: calc(100% + 1px) }
+  .stops { grid-template-columns: repeat(3,minmax(0,1fr)); grid-template-rows: auto; gap: 30px; padding: 0 }
+  .stop:not(:last-child)::after { width: 30px; height: 2px; left: calc(100% + 1px) }
   .stop::before { display: none }
   .stop img { min-height: 0; height: auto; aspect-ratio: 2.9 }
   #usage { margin-top: 10px }
@@ -127,7 +127,7 @@ tfoot { color: var(--accent) }
   main { padding-top: 18px }
   .heading { min-height: 36px; margin-bottom: 10px }
   .stops { gap: 18px }
-  .stop:first-child::after { width: 18px }
+  .stop:not(:last-child)::after { width: 18px }
   .caption { display: block; margin: 6px 3px 3px; font-size: .94rem }
   .caption time { display: none }
   .caption span { font-size: .82rem; display: block }
@@ -146,5 +146,5 @@ tfoot { color: var(--accent) }
   .screen { aspect-ratio: 1.56 }
   .screen:has(#split:not([hidden])) { aspect-ratio: 1200/630 }
   .caption em { display: none }
-  .controls span:last-of-type { display: none }
+  #release { display: none }
 }

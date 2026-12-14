@@ -2,6 +2,7 @@ const el = id => document.getElementById(id);
 const versions = {
   m01: { name: 'First playable station', game: 'after.html' },
   m02: { name: 'Seaside station at sunset', game: 'ep01-m02/game.html' },
+  m03: { name: 'Local train at sunset', game: 'ep01-m03/game.html' },
 };
 let comparing = false;
 let draft = false;
@@ -11,7 +12,10 @@ function render() {
   const first = current === 'm01';
   const name = draft ? 'First draft' : versions[current].name;
   const src = draft ? 'before.html' : versions[current].game;
-  el('title').textContent = comparing ? 'From platform to seaside' : name;
+  const latest = current === 'm03';
+  el('title').textContent = comparing ? latest ? 'Seaside station and local train' : 'From platform to seaside' : name;
+  el('doors').hidden = el('mute').hidden = !latest;
+  if (comparing) updateComparison(latest);
   el('open').href = src;
   // Keep one history entry per milestone. Navigating the old iframe in place
   // creates its own Back step and can leave the wrong game under the heading.
@@ -43,7 +47,7 @@ function select(id) {
   render();
 }
 function showUsage(id) {
-  for (const key of Object.keys(versions)) {
+  for (const key of ['m01', 'm02']) {
     const open = key === id;
     el('usage-' + key).setAttribute('aria-expanded', String(open));
     el('record-' + key).hidden = !open;
@@ -52,15 +56,18 @@ function showUsage(id) {
 
 function fromLocation() {
   showUsage(null);
-  select(location.pathname === '/m01.html' ? 'm01' : 'm02');
+  const entry = Object.keys(versions).find(id => el(id).pathname === location.pathname);
+  select(entry ?? 'm03');
 }
-for (const id of Object.keys(versions)) {
+for (const id of ['m01', 'm02']) {
   const usage = el('usage-' + id);
   usage.closest('tr').onclick = event => {
     if (!usage.contains(event.target)) usage.click();
   };
   usage.onclick = () => showUsage(usage.getAttribute('aria-expanded') === 'true' ? null : id);
 
+}
+for (const id of Object.keys(versions)) {
   el(id).addEventListener('click', event => {
     if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -73,12 +80,27 @@ window.addEventListener('popstate', fromLocation);
 el('draft').onclick = () => { draft = !draft; render(); };
 el('play').onclick = () => { comparing = false; render(); };
 el('compare').onclick = () => { comparing = true; render(); el('slider').focus({ preventScroll: true }); };
+function updateComparison(latest) {
+  const ids = latest ? ['m02', 'm03'] : ['m01', 'm02'];
+  const split = el('split');
+  const captions = [split.querySelector('.left'), split.querySelector('.right')];
+  const images = [split.querySelector('.before'), split.querySelector('img:not(.before)')];
+  ids.forEach((id, index) => {
+    images[index].src = el(id).querySelector('img').src;
+    images[index].alt = versions[id].name;
+    captions[index].textContent = id.toUpperCase();
+  });
+  el('slider').setAttribute('aria-label', 'Reveal Milestone ' + Number(ids[0].slice(1)) + ' on the left');
+  reveal();
+}
+
 function reveal() {
   const value = el('slider').valueAsNumber;
   el('split').style.setProperty('--cut', value + '%');
   document.querySelector('.left.label').hidden = value < 20;
   document.querySelector('.right.label').hidden = value > 80;
-  el('slider').setAttribute('aria-valuetext', value + '% Milestone 1, ' + (100-value) + '% Milestone 2');
+  const earlier = current === 'm03' ? 2 : 1;
+  el('slider').setAttribute('aria-valuetext', value + '% Milestone ' + earlier + ', ' + (100-value) + '% Milestone ' + (earlier+1));
 }
 el('slider').oninput = reveal;
 reveal();
