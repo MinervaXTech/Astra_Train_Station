@@ -59,33 +59,39 @@
         <span id="mute" hidden><kbd>M</kbd> Mute</span>
         <button id="draft" hidden>Play first draft</button>
       </div>
-      <p id="drag" hidden>Drag the divider or use the arrow keys to compare the two starting views.</p>
+      <p id="drag" hidden>Drag the divider or use the arrow keys to compare the two milestones.</p>
     </section>
     <nav class="timeline" aria-label="Station milestones">
       <h2>Milestones</h2>
       <div class="stops">
         <a href="/m01.html" id="m01" class="stop">
           <img src="{{m01Image}}" alt="">
-          <span class="caption"><strong>Milestone 1</strong><time datetime="2026-12-13">13 Dec</time>
+          <span class="caption"><strong><span class="long">Milestone </span><span class="short">M</span>1</strong><time datetime="2026-12-13">13 Dec</time>
             <span>Third person<em> · Open platform</em></span>
           </span>
         </a>
         <a href="/m02.html" id="m02" class="stop">
           <img src="{{m02Image}}" alt="">
-          <span class="caption"><strong>Milestone 2</strong><time datetime="2026-12-14">14 Dec</time>
+          <span class="caption"><strong><span class="long">Milestone </span><span class="short">M</span>2</strong><time datetime="2026-12-14">14 Dec</time>
             <span>First person<em> · Seaside shelter</em></span>
           </span>
         </a>
         <a href="/m03.html" id="m03" class="stop">
           <img src="{{m03Image}}" alt="">
-          <span class="caption"><strong>Milestone 3</strong><time datetime="2026-12-14">14 Dec</time>
+          <span class="caption"><strong><span class="long">Milestone </span><span class="short">M</span>3</strong><time datetime="2026-12-14">14 Dec</time>
             <span>Local train<em> · Sliding doors</em></span>
           </span>
         </a>
-        <a href="/" id="m04" class="stop">
+        <a href="/m04.html" id="m04" class="stop">
           <img src="{{m04Image}}" alt="">
-          <span class="caption"><strong>Milestone 4</strong><time datetime="2026-12-15">15 Dec</time>
+          <span class="caption"><strong><span class="long">Milestone </span><span class="short">M</span>4</strong><time datetime="2026-12-15">15 Dec</time>
             <span>Train loop<em> · Window seats</em></span>
+          </span>
+        </a>
+        <a href="/" id="m05" class="stop">
+          <img src="{{m05Image}}" alt="">
+          <span class="caption"><strong><span class="long">Milestone </span><span class="short">M</span>5</strong><time datetime="2026-12-15">15 Dec</time>
+            <span>Coast<em> · Lighthouse</em></span>
           </span>
         </a>
       </div>
@@ -100,6 +106,7 @@
         <tr><th scope="row"><button id="usage-m02" aria-expanded="false" aria-controls="record-m02"><span aria-hidden="true"></span>Milestone 2</button></th><td>{{m02Tokens}}</td><td>{{m02Elapsed}}</td></tr>
         <tr><th scope="row"><button id="usage-m03" aria-expanded="false" aria-controls="record-m03"><span aria-hidden="true"></span>Milestone 3</button></th><td>{{m03Tokens}}</td><td>{{m03Elapsed}}</td></tr>
         <tr><th scope="row"><button id="usage-m04" aria-expanded="false" aria-controls="record-m04"><span aria-hidden="true"></span>Milestone 4</button></th><td>{{m04Tokens}}</td><td>{{m04Elapsed}}</td></tr>
+        <tr><th scope="row"><button id="usage-m05" aria-expanded="false" aria-controls="record-m05"><span aria-hidden="true"></span>Milestone 5</button></th><td>{{m05Tokens}}</td><td>{{m05Elapsed}}</td></tr>
       </tbody>
     </table>
     {{records}}

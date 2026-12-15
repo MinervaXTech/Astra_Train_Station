@@ -3,6 +3,7 @@ const versions = {
   m01: { name: 'First playable station', game: 'after.html' },
   m02: { name: 'Seaside station at sunset', game: 'ep01-m02/game.html' },
   m03: { name: 'Local train at sunset', game: 'ep01-m03/game.html' },
+  m05: { name: 'Scenic train journey', game: 'ep01-m05/game.html' },
   m04: { name: 'Seaside loop and window seats', game: 'ep01-m04/game.html' },
 };
 let comparing = false;
@@ -10,6 +11,7 @@ let draft = false;
 let current;
 
 function comparisonPair() {
+  if (current === 'm05') return ['m04','m05'];
   if (current === 'm04') return ['m03','m04'];
   if (current === 'm03') return ['m02','m03'];
   return ['m01','m02'];
@@ -23,8 +25,8 @@ function render() {
   el('title').textContent = comparing
     ? 'Compare Milestones ' + Number(previous.slice(1)) + ' and ' + Number(next.slice(1))
     : name;
-  el('doors').hidden = el('mute').hidden = current !== 'm03' && current !== 'm04';
-  el('ride').hidden = el('seat').hidden = current !== 'm04';
+  el('doors').hidden = el('mute').hidden = current !== 'm03' && current !== 'm04' && current !== 'm05';
+  el('ride').hidden = el('seat').hidden = current !== 'm04' && current !== 'm05';
   if (comparing) updateComparison();
   el('open').href = src;
   // Keep one history entry per milestone. Navigating the old iframe in place
@@ -65,7 +67,7 @@ function showUsage(id) {
 }
 
 function fromLocation() {
-  const entry = Object.keys(versions).find(id => el(id).pathname === location.pathname) ?? 'm04';
+  const entry = Object.keys(versions).find(id => el(id).pathname === location.pathname) ?? 'm05';
   select(entry);
   showUsage(location.hash === '#usage' ? entry : null);
 }

@@ -1,0 +1,3 @@
+turn,start_myt,end_myt,duration_ms,model,calls,input,cached_input,new_input,output,total,review_calls,review_tokens,checkpoint
+1,2026-12-15T22:20:56.032000+08:00,2026-12-15T22:26:56.345000+08:00,360316,gpt-6.3-astra,37,1830865,1773242,57623,5562,1836427,8,187417,Inspect the approved game and test the M4 baseline
+2,2026-12-15T22:27:08.693000+08:00,2026-12-15T22:35:36.547000+08:00,507854,gpt-6.3-astra,40,3668413,3626918,41495,13602,3682015,14,703891,Build and verify the scenic journey

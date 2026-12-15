@@ -1,0 +1,28 @@
+{
+  "name": "ep01-m05",
+  "title": "Scenic train journey",
+  "commit": "bd468a75d04d205e99d790ce1f999d20f4472b59",
+  "before_commit": "2adc54e2952a2abd5ad85a2b230ecec9f3c78222",
+  "before_label": "M4 · Window seats",
+  "after_label": "M5 · Scenic journey",
+  "before_note": "Board at Astra Station with E and walk through the open door. Press T for the original 16-second loop.",
+  "after_note": "Walk through an open door, face a window by a bench and press F to sit. Press T for the 39-second trip past the lighthouse. Press F to stand.",
+  "brief": "Ride from Astra through a dark tunnel, follow the rocky coast past distant islands and a lighthouse, then return to the same platform. Stay seated or walk through the three connected cars.",
+  "checks": "The player confirmed boarding, taking a window seat and a smooth full ride. Automated Chrome checks matched the platform walk in M4 and M5 and covered all 84 seats, nine entrances, both gangways, door locks, exit, reboarding and both tunnel joins.",
+  "account": "Account label unavailable",
+  "timezone": "Asia/Kuala_Lumpur",
+  "start": "2026-12-15T22:20:56.032000+08:00",
+  "end": "2026-12-15T22:50:51.432000+08:00",
+  "last_code_turn": 2,
+  "turns": [
+    "Inspect the approved game and test the M4 baseline",
+    "Build and verify the scenic journey",
+    "Confirm boarding and guide seating",
+    "Confirm seating and guide the full ride"
+  ],
+  "code_turn_end_myt": "2026-12-15T22:35:36.547000+08:00",
+  "final_patch_applied_myt": "2026-12-15T22:33:41+08:00",
+  "confirmation_turn_start_myt": "2026-12-15T22:51:07.552+08:00",
+  "scope": "Development includes the M4 baseline checks and the M5 implementation through the final code turn. Cached input counts once. Two follow-up turns, automatic reviews and publishing are excluded from the development total.",
+  "total_tokens": 5518442
+}
