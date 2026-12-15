@@ -41,6 +41,7 @@ function weatherMap() {
 }
 
 const skyColor = `
+  uniform mat3 landscape;
   vec3 sky(vec3 ray) {
     float h = max(0., ray.y);
     float d = distance(ray, sun);
@@ -51,7 +52,7 @@ const skyColor = `
     color += light * vec3(.36,.28,.035);
 
     // Project the view direction onto horizontal cloud layers, with a bright lower rim.
-    vec2 uv = ray.xz / (h+.105);
+    vec2 uv = (landscape * vec3(ray.xz,0.)).xy / (h+.105);
     vec2 q = uv*.147 + vec2(.36,.67);
     q += .055*(texture2D(noiseMap,q*1.85).r-.5);
     float bank = texture2D(noiseMap,q).r + .19*texture2D(noiseMap,q*3.7).r;
@@ -68,14 +69,15 @@ const skyColor = `
     return mix(color,vec3(1.,1.,.86),1.-smoothstep(.064,.068,d));
   }`;
 
-// Waves are in station coordinates. The train and the sky keep their fixed
-// sunset, while only the water receives an animation clock.
+// Sample waves and foam in the same coordinates as the rocks on each section.
 const seaColor = `
+  uniform mat3 landscape;
   uniform sampler2D skyline;
   uniform float seconds;
   uniform sampler2D rockMap;
+  uniform vec4 shoalBounds;
   vec3 sea(vec3 ray) {
-    vec2 p = world.xz;
+    vec2 p = (landscape * vec3(world.xz,1.)).xy;
     float dist = distance(cameraPosition,world);
     vec2 bearing = ray.xz / max(.001,length(ray.xz));
     float facing = max(0.,dot(bearing,normalize(sun.xz)));
@@ -89,7 +91,8 @@ const seaColor = `
     float crest = texture2D(noiseMap,(p+drift)*vec2(.84,.096)+bend*.42).r;
     float detail = texture2D(noiseMap,(p-drift.yx)*vec2(.12,.88)+bend*.41).r;
     // Foreshortening favours the crests running across the line of sight.
-    float across = .13+.74*bearing.x*bearing.x;
+    vec2 localBearing = (landscape * vec3(bearing,0.)).xy;
+    float across = .13+.74*localBearing.x*localBearing.x;
     float ripple = mix(.43*crossWave+.57*detail,.43*swell+.57*crest,across);
     float slope = smoothstep(.29,.74,ripple);
     float light = smoothstep(.54,.76,ripple);
@@ -102,7 +105,7 @@ const seaColor = `
     water = mix(water,vec3(.94,.56,.54),.54*smoothstep(110.,365.,dist));
     // Sample the island profiles in the reflected direction. Ripple slope
     // breaks the silhouettes into bands without a second render pass.
-    vec2 horizon = normalize(cameraPosition.xz + bearing*155.);
+    vec2 horizon = normalize((landscape * vec3(cameraPosition.xz + bearing*155.,1.)).xy);
     float u = .5+.5*horizon.y+.035*(crest-detail);
     float ridge = texture2D(skyline,vec2(u,.5)).r;
     float elevation = -ray.y + .13*(ripple-.5);
@@ -117,7 +120,7 @@ const seaColor = `
     water += vec3(.89,.62,.23)*path*(.08+1.2*smoothstep(.48,.75,ripple));
 
     // A baked distance field follows the existing shoals.
-    vec2 uv = (p-vec2(0.,-32.))/vec2(48.,64.);
+    vec2 uv = (p-shoalBounds.xy)/shoalBounds.zw;
     float shoal = texture2D(rockMap,uv).r;
     float rim = shoal + .36*(crest-.5) + .25*(detail-.5) + .38*(world.y+2.65);
     water *= 1.-.47*smoothstep(.44,.83,shoal);
@@ -147,11 +150,17 @@ const displaceSea = `
 // These shaders specify the sunset palette directly in display space.
 function atmosphere(scene, sun, rockMap, skyline) {
   const seconds = { value: 0 };
-  const uniforms = { sun: { value: sun }, noiseMap: { value: weatherMap() } };
+  const landscape = { value: new THREE.Matrix3() };
+  const uniforms = { landscape, sun: { value: sun.clone() }, noiseMap: { value: weatherMap() } };
+  const stationBounds = new THREE.Vector4(0,-32,48,64);
+  const water = {
+    ...uniforms, seconds, rockMap: { value: rockMap },
+    shoalBounds: { value: stationBounds }, skyline: { value: skyline },
+  };
   for (const sky of [true, false]) {
     const geometry = sky ? new THREE.SphereGeometry(480, 48, 32) : seaSurface();
     const surface = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-      uniforms: sky ? uniforms : { ...uniforms, seconds, rockMap: { value: rockMap }, skyline: { value: skyline } },
+      uniforms: sky ? uniforms : water,
       side: sky ? THREE.BackSide : THREE.FrontSide,
       depthWrite: !sky,
       vertexShader: `
@@ -183,10 +192,28 @@ function atmosphere(scene, sun, rockMap, skyline) {
     surface.renderOrder = sky ? 3 : 2;
     scene.add(surface);
   }
-  return { skyColor, uniforms };
+  const seaSun = new THREE.Vector3(1, .204, 0).normalize();
+  return {
+    skyColor, uniforms,
+    setSeaView(coast) {
+      water.rockMap.value = coast ? coast.rockMap : rockMap;
+      water.skyline.value = coast ? coast.skyline : skyline;
+      water.shoalBounds.value = coast ? coast.bounds : stationBounds;
+      if (coast) {
+        // Invert the shoreline's translation and yaw for the ocean shader.
+        const { x, z } = coast.position;
+        const a = coast.rotation.y, c = Math.cos(a), s = Math.sin(a);
+        landscape.value.set(c,-s,s*z-c*x, s,c,-s*x-c*z, 0,0,1);
+        uniforms.sun.value.copy(seaSun).applyAxisAngle(coast.up, a);
+      } else {
+        landscape.value.identity();
+        uniforms.sun.value.copy(sun);
+      }
+    },
+  };
 }
 
-function headland(scene, start, end, radius, height, color, random, profile, skyline) {
+export function headland(scene, start, end, radius, height, color, random, profile, skyline) {
   const points = [], faces = [], colors = [];
   const ridgeColor = new THREE.Color(color);
   const haze = ridgeColor.clone().lerp(new THREE.Color(0xffaea0), .33);
@@ -202,9 +229,11 @@ function headland(scene, start, end, radius, height, color, random, profile, sky
       ridge = THREE.MathUtils.lerp(profile[k],profile[k+1],u-k);
       ridge *= 1 + variation + .033*Math.sin(t*49);
       // Encode angular height along the seaward half of the horizon.
-      const bin = Math.round((.5 + .5*z/radius) * (skyline.length-1));
-      const level = Math.min(255, Math.round(255*height*ridge/(radius*.15)));
-      skyline[bin] = Math.max(skyline[bin], level);
+      if (skyline) {
+        const bin = Math.round((.5 + .5*z/radius) * (skyline.length-1));
+        const level = Math.min(255, Math.round(255*height*ridge/(radius*.15)));
+        skyline[bin] = Math.max(skyline[bin], level);
+      }
       const top = ridgeColor.clone().lerp(haze,1-Math.min(1,ridge*1.8));
       colors.push(...haze.toArray(),...top.toArray());
     } else {
@@ -223,14 +252,14 @@ function headland(scene, start, end, radius, height, color, random, profile, sky
   })));
 }
 
-export function createCoast(scene) {
+export function createCoast(scene, station) {
   const sun = new THREE.Vector3(.106, .204, -1).normalize();
-  const rockMap = shoals(scene, randomSource(402));
+  const rockMap = shoals(station, randomSource(402));
   const skyline = new Uint8Array(384);
-  coastalPlants(scene, randomSource(248));
+  coastalPlants(station, randomSource(248));
   const random = randomSource(107);
   const headlands = new THREE.Group();
-  scene.add(headlands);
+  station.add(headlands);
   headland(headlands, -.94, .017, 131, 14, 0xad7990, random);
   headland(headlands, .37, .84, 193, 15, 0xb77991, random,
     [0,.07,.16,.39,.35,.5,.66,.85,.97,.96,.72,.51,.39,.21,.13,.05,0], skyline);
@@ -344,8 +373,8 @@ function shoals(scene, random) {
   const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(),
     new THREE.MeshPhongMaterial({ color: 0x524757, flatShading: true }), 72);
   // Store the distance to the closest rock edge over the 48 × 64 shoal area.
-  const width = 384, height = 512, scale = 8;
-  const coast = new Uint8Array(width*height);
+  const scale = 8;
+  const foam = foamMap(new THREE.Vector4(0,-32,48,64), scale);
   const item = new THREE.Object3D();
   for (let i = 0; i < rocks.count; i++) {
     const [x,z] = [[19,5],[15,24],[34,-21],[10,-5]][i%4];
@@ -356,7 +385,17 @@ function shoals(scene, random) {
     item.rotation.set(random()*.3,a,random()*.4);
     item.updateMatrix();
     rocks.setMatrixAt(i,item.matrix);
-    const u = item.position.x*scale, v = (item.position.z+32)*scale;
+    foam.add(item.position.x, item.position.z, size);
+  }
+  scene.add(rocks);
+  return foam.texture;
+}
+
+export function foamMap(bounds, scale) {
+  const width = bounds.z*scale, height = bounds.w*scale;
+  const coast = new Uint8Array(width*height);
+  function add(x, z, size) {
+    const u = (x-bounds.x)*scale, v = (z-bounds.y)*scale;
     const extent = (size+1.7)*scale;
     for (let j = Math.max(0,Math.floor(v-extent)); j < Math.min(v+extent,height); j++) {
       for (let k = Math.max(0,Math.floor(u-extent)); k < Math.min(u+extent,width); k++) {
@@ -366,11 +405,10 @@ function shoals(scene, random) {
       }
     }
   }
-  scene.add(rocks);
-  return linearMap(coast,width,height);
+  return { add, texture: linearMap(coast,width,height) };
 }
 
-function linearMap(data, width, height) {
+export function linearMap(data, width, height) {
   const map = new THREE.DataTexture(data, width, height, THREE.RedFormat);
   map.magFilter = THREE.LinearFilter;
   map.minFilter = THREE.LinearMipmapLinearFilter;

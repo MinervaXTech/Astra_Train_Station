@@ -337,9 +337,8 @@ const startZ = train.position.z;
 const cruiseSpeed = 16;
 const rampTime = 4;
 const travelDuration = route.length / cruiseSpeed + rampTime;
-// Center the whole consist between the portals at the hidden join.
+// Use the middle of the consist to cross each join with all cars inside.
 const trainCenter = (parkedBounds.min.z + parkedBounds.max.z) / 2;
-const wrapAt = route.length / 2 - trainCenter;
 let travelTime = 0;
 
 function stopTrain() {
@@ -373,10 +372,14 @@ function updateTrain(seconds) {
   const distance = travelTime < rampTime ? ramp(travelTime)
     : remaining < rampTime ? route.length - ramp(remaining)
     : cruiseSpeed * (travelTime - rampTime/2);
-  train.position.z = startZ + distance - (distance >= wrapAt ? route.length : 0);
-  renderer.shadowMap.needsUpdate = true;
+  const offset = route.advance(trainCenter + distance, !!passenger);
+  train.position.z = startZ + (distance - offset);
+  train.visible = !!passenger || !route.atSea;
+  // The station is out of sight between tunnels. Its shadows can stay cached.
+  if (!route.atSea) renderer.shadowMap.needsUpdate = true;
   if (passenger) placePassengerCamera();
-  const label = remaining <= rampTime ? 'Arriving' : travelTime <= rampTime ? 'Departing' : 'In transit';
+  const viewZ = passenger ? camera.position.z : trainCenter + distance - offset;
+  const label = route.section(viewZ, distance >= route.length/2);
   const status = label + ' · Doors locked';
   if (trip.textContent !== status) trip.textContent = status;
   if (remaining < 1e-9) {
