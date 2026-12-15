@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 import { makeTrain } from './train.js';
 import { createCoast } from './coast.js';
+import { createSeaside } from './scenery.js';
 import { bulb, canvasTexture, concrete, edge, flare, paving, ridge, steel, wood } from './materials.js';
 
 // Sizes are [width, height, depth]. Positions are [x, y, z] at the box center.
@@ -254,16 +255,31 @@ function railings(scene) {
 
 const railLength = 108;
 
-// The two bores share the same wall pattern. Both lengths are whole
-// multiples of its pitch, so the view through every window agrees at the join.
-function makeTunnels(scene, trackX, headlands) {
+// The wall pattern repeats a whole number of times between each pair of
+// portals, so both halves of each tunnel line up at the hidden join.
+function makeTunnels(world, scene, trackX, sky) {
   const mouth = 40;
   const pitch = 16;
+  const coastEnd = 160;
+  const tunnel = 5*pitch;
+  const halfLap = mouth + tunnel + coastEnd;
   const depth = 8*pitch;
+  const coast = createSeaside(world, trackX, coastEnd);
+  // Keep the bridge straight beneath the rigid cars. Looking down through
+  // either window reveals the passing posts and the edge of the deck.
+  const bridge = new THREE.Group();
+  world.add(bridge);
+  box(bridge,[5.4,.72,2*coastEnd],[trackX,-1.56,0],concrete(5.4,2*coastEnd));
+  for (const side of [-1,1]) {
+    const x = trackX+side*2.62;
+    row(bridge,[.068,1,.068],[x,-.7,-coastEnd+2],coastEnd/2,4,steel);
+    box(bridge,[.07,.07,2*coastEnd],[x,-.2,0],edge);
+  }
   const trackEnd = railLength/2;
   const lining = new THREE.Group();
   const stops = new THREE.Group();
-  scene.add(lining, stops);
+  world.add(lining);
+  scene.add(stops);
   const dark = new THREE.MeshBasicMaterial({ color: 0x151422 });
   const map = canvasTexture(1024, 512, ctx => {
     ctx.fillStyle = '#242231';
@@ -292,13 +308,15 @@ function makeTunnels(scene, trackX, headlands) {
   });
   map.wrapS = THREE.RepeatWrapping;
   map.repeat.x = depth/pitch;
-  const wall = new THREE.MeshBasicMaterial({ map });
+  const wall = new THREE.MeshBasicMaterial({ map, fog: false });
   const length = trackEnd-mouth;
   const shell = concrete(6, length);
   for (const sign of [-1, 1]) {
     const z = sign*(trackEnd+mouth)/2;
     const face = sign*mouth;
     const mid = sign*(mouth+depth/2);
+    const bore = new THREE.Group();
+    lining.add(bore);
     for (const side of [-1, 1]) {
       const x = trackX+side*2.56;
       box(scene,[.7,7.4,length],[x,2.49,z],shell);
@@ -309,34 +327,55 @@ function makeTunnels(scene, trackX, headlands) {
       const panel = new THREE.Mesh(new THREE.PlaneGeometry(depth,7.4), wall);
       panel.position.set(trackX+side*2.19,2.49,mid);
       panel.rotation.y = -side*Math.PI/2;
-      lining.add(panel);
+      bore.add(panel);
     }
     box(scene,[5.84,.64,length],[trackX,6.34,z],shell);
     box(scene,[6.1,1.36,.62],[trackX,5.94,face],shell,.07);
     box(scene,[6.18,.12,.75],[trackX,6.59,face],edge);
     box(scene,[4.3,.12,.37],[trackX,5.21,face],steel);
     box(stops,[4.48,7.4,.1],[trackX,2.49,sign*(trackEnd-.5)],dark);
-    for (const y of [-1.22,6]) box(lining,[4.4,.08,depth],[trackX,y,mid],dark);
-    box(lining,[4.4,7.4,.1],[trackX,2.49,sign*(mouth+depth)],dark);
+    for (const y of [-1.22,6]) box(bore,[4.4,.08,depth],[trackX,y,mid],dark);
+    box(bore,[4.4,7.4,.1],[trackX,2.49,sign*(mouth+depth)],dark);
   }
   // The short back walls block oblique views from the platform. A rider
   // needs the longer lining and the whole train, including the gangways.
   const limit = { value: trackEnd-.25 };
-  lining.visible = false;
+  lining.visible = bridge.visible = false;
   return {
-    limit, length: 12*pitch,
+    limit, length: 2*halfLap, atSea: false,
+    // Two stretches of straight track share the same repeating tunnel walls.
+    // Shift the origin halfway through each bore, always moving forward.
+    advance(center, aboard) {
+      const away = center >= mouth + tunnel/2 && center < halfLap + coastEnd + tunnel/2;
+      const offset = away ? halfLap : center > halfLap ? 2*halfLap : 0;
+      this.atSea = away;
+      scene.visible = !(away && aboard);
+      coast.visible = away && aboard;
+      if (coast.visible) coast.place(center - offset);
+      return offset;
+    },
+    section(z, returning) {
+      if (Math.abs(z) > (this.atSea ? coastEnd : mouth)) return 'Tunnel';
+      if (this.atSea) return 'Seaside';
+      return returning ? 'Arriving' : 'Departing';
+    },
     setView(aboard, cameraZ) {
-      // The original horizon is a ring of meshes that intersects the bore.
-      // Hide it only while the passenger is enclosed by the tunnel walls.
-      headlands.visible = !aboard || Math.abs(cameraZ) < mouth+4;
+      // A platform observer stays at Astra while the train is away.
+      const scenic = coast.visible;
+      bridge.visible = scenic;
+      const extension = scenic ? coastEnd-mouth : 0;
+      lining.children[0].position.z = -extension;
+      lining.children[1].position.z = extension;
+      sky.headlands.visible = !aboard || Math.abs(cameraZ) < mouth+4;
+      sky.setSeaView(scenic ? coast : null);
       stops.visible = !aboard;
       lining.visible = aboard;
-      limit.value = aboard ? mouth+depth : trackEnd-.25;
+      limit.value = aboard ? mouth+extension+depth : trackEnd-.25;
     },
   };
 }
 
-function railBed(scene, sky) {
+function railBed(world, scene, sky) {
   const trackX = -5.05;
   box(scene, [7, 1.55, railLength], [-7.1, -1.985, 0], concrete(7, railLength));
   const wall = concrete(106, 3.4);
@@ -361,12 +400,15 @@ function railBed(scene, sky) {
     for (let i=0; i<5; i++) box(scene,[.115,.036,.115],[trackX,4.92+.064*i,z],edge);
   }
   for (const y of [4.32, 5.31, 5.73]) box(scene,[.023,.023,104],[trackX,y,0],steel);
-  const route = makeTunnels(scene, trackX, sky.headlands);
-  return { ...makeTrain(scene, trackX, sky, route.limit), route };
+  const route = makeTunnels(world, scene, trackX, sky);
+  const { train, doors } = makeTrain(world, trackX, sky, route.limit);
+  return { train, doors, route };
 }
 
-export function createStation(scene) {
-  const sky = createCoast(scene);
+export function createStation(world) {
+  const scene = new THREE.Group();
+  world.add(scene);
+  const sky = createCoast(world, scene);
   const platform = box(scene, [7.2,1.2,60], [0,-.6,0], concrete(7.2,60));
   // Continue the sea wall beneath the planted edges, outside the walkable surface.
   box(scene,[7.85,2.52,60], [.325,-1.55,0],concrete(7.85,60));
@@ -379,7 +421,7 @@ export function createStation(scene) {
   row(scene, [.32,.014,.975], [-3.43,.005,-29.5],60,1,concrete(.32,1));
   tactilePath(scene);
   railings(scene);
-  const { train, doors, route } = railBed(scene, sky);
+  const { train, doors, route } = railBed(world, scene, sky);
   for (let z=-28; z<=12; z+=8) {
     box(scene, [.095,4.13,.095],[3.56,.865,z],steel);
     box(scene, [1.03,.082,.12],[3.1,2.9,z],steel);
