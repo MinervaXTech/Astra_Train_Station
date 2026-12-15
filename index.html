@@ -7,7 +7,7 @@
     <style>
       body { margin: 0; background: #ffcca3; }
       canvas { display: block; }
-      #input, #sound, #door-hint {
+      #input, #sound, #door-hint, #seat-hint, #trip, #clear-track {
         position: fixed;
         bottom: 16px;
         padding: 7px 12px;
@@ -17,27 +17,32 @@
         font: 14px system-ui, sans-serif;
       }
       #input { left: 16px; pointer-events: none; }
-      #door-hint {
+      #door-hint, #seat-hint, #trip, #clear-track {
         left: 50%;
         bottom: 68px;
         transform: translateX(-50%);
         white-space: nowrap;
         pointer-events: none;
       }
+      #door-hint small { color: #ffe4aa; font-size: inherit; }
       #sound { right: 16px; border: 0; cursor: pointer; }
       #sound:hover { background: #14152bf2; }
       #sound:focus-visible { outline: 2px solid #ffe4aa; outline-offset: 2px; }
       kbd { margin-left: 4px; padding: 1px 4px; border: 1px solid #ffe4aa99; border-radius: 3px; color: #ffe4aa; font: 12px system-ui, sans-serif; }
-      @media (max-width: 380px) {
+      @media (max-width: 510px) {
         #sound { bottom: 54px; }
-        #door-hint { bottom: 100px; }
+        #door-hint, #seat-hint, #trip, #clear-track { bottom: 100px; }
       }
+      #trip { top: 16px; bottom: auto; }
     </style>
   </head>
   <body>
-    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Escape releases the mouse."></canvas>
+    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Use E at a door. Board any car when stopped. Press F by a seat to sit or stand. Press T to start a round trip from aboard or the platform. Escape releases the mouse."></canvas>
     <output id="input">Click to look · WASD to walk</output>
-    <output id="door-hint" hidden>Press <kbd>E</kbd> to <span>open</span></output>
+    <output id="door-hint" hidden><kbd>E</kbd> <span>Open</span><small></small></output>
+    <output id="seat-hint" hidden><kbd>F</kbd> <span>Sit by window</span></output>
+    <output id="trip" hidden></output>
+    <output id="clear-track" hidden></output>
     <button id="sound" type="button" aria-keyshortcuts="M">
       <span>Mute</span> <kbd aria-hidden="true">M</kbd>
     </button>

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { cabin, makeInteriors, doorLining } from './carriage.js';
 import { createDoorways } from './doors.js';
 import { canvasTexture, flare } from './materials.js';
 
@@ -11,9 +12,9 @@ const doorOffsets = [-5.36, 0, 5.36];
 
 // Use the coast's sky function and cloud map in the reflected direction. No
 // second scene render. The dim shapes behind the glass move with parallax.
-function glazing({ skyColor, uniforms }, trackX) {
+function glazing({ skyColor, uniforms }, train) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, trackX: { value: trackX } },
+    uniforms: { ...uniforms, trainPosition: { value: train.position }, startZ: { value: train.position.z } },
     vertexShader: `
       varying vec3 world, outward;
       void main() {
@@ -28,7 +29,8 @@ function glazing({ skyColor, uniforms }, trackX) {
     fragmentShader: `
       varying vec3 world, outward;
       uniform vec3 sun;
-      uniform float trackX;
+      uniform vec3 trainPosition;
+      uniform float startZ;
       uniform sampler2D noiseMap;
       ${skyColor}
       void main() {
@@ -60,6 +62,8 @@ function glazing({ skyColor, uniforms }, trackX) {
             reflected += vec3(.86, .68, .39)*(1.-smoothstep(.02, .105, length(arm)));
           }
           vec3 p = world + view * (.36 / max(.12, incidence));
+          // Interior lights and straps ride with the car, reflections stay in world space.
+          p.z -= trainPosition.z - startZ;
           float u = abs(fract(p.z*.746)-.5);
           float lamp = (1.-smoothstep(.015, .025, abs(p.y-2.34))) * (1.-smoothstep(.39, .41, u));
           inside += vec3(.94, .59, .26) * (lamp + .16*exp(-abs(p.y-2.34)*9.));
@@ -69,7 +73,7 @@ function glazing({ skyColor, uniforms }, trackX) {
           inside += vec3(.57, .42, .29)*(1.-smoothstep(.004, .012, min(ring, stem)));
           inside *= .65+.35*smoothstep(.009, .021, u);
         } else {
-          float pillar = abs(abs(world.x-trackX+view.x*.6)-1.01);
+          float pillar = abs(abs(world.x-trainPosition.x+view.x*.6)-1.01);
           inside += vec3(.083, .093, .19)*smoothstep(1.4, 2.5, world.y);
           inside *= .51+.49*smoothstep(.035, .056, pillar);
           inside *= .45+.55*smoothstep(1.35, 1.39, world.y+view.y*.44);
@@ -77,6 +81,7 @@ function glazing({ skyColor, uniforms }, trackX) {
         vec3 color = mix(inside, reflected, .49+.4*grazing);
         color += vec3(.5, .32, .12)*exp(-9.*distance(ray, sun));
         gl_FragColor = vec4(color, 1.);
+        #include <fog_fragment>
       }`,
   });
 }
@@ -91,7 +96,7 @@ function enamel() {
       ctx.fillStyle = '#' + color.toString(16);
       ctx.fillRect(0, 512*(1-top/3.1), 1024, 512*(top-bottom)/3.1);
     }
-    // Cut only the platform face, inside the fixed metal jambs.
+    // The central opening also masks the connecting ends of the shell.
     for (const z of doorOffsets) {
       ctx.clearRect(512 + (z-.77)*64, 512*(1-2.54/3.1), 1.54*64, 2.42*512/3.1);
     }
@@ -175,14 +180,15 @@ function sign(text, color, background) {
 function sidePanels({ box, plate }, side, glass) {
   const panel = (finish, offset, y, z, w, h, r) => plate(finish, side*offset, y, z, w, h, r, side);
   function framedWindow(z, w, y=1.76, h=1.24, base=1.605) {
-    box(steel, side*(base-.006), y, z, .012, h-.20, w-.01);
+    // Single-sided exterior plates let a passenger see out. Omit the backing
+    // boxes in this coach so they don't obscure the view from inside.
     panel(steel, base+.001, y, z, w, h, .135);
     panel(silver, base+.005, y, z, w-.032, h-.032, .12);
     panel(rubber, base+.01, y, z, w-.068, h-.068, .105);
     panel(glass, base+.016, y, z, w-.134, h-.134, .078);
   }
   function leaf(center) {
-    box(rubber, side*1.59, 1.33, center, .046, 2.40, .76);
+    panel(rubber, 1.613, 1.33, center, .76, 2.40, .02);
     panel(silver, 1.616, 1.329, center, .726, 2.369, .037);
     panel(0xcac3bc, 1.619, 1.326, center, .678, 2.313, .02);
     for (const [y, h] of [[.60, .32], [.83, .04]]) {
@@ -342,45 +348,85 @@ function roof({box, bar}, car) {
   box(navy, 0, 4.283, -.525, 1.866, .051, .128);
 }
 
-export function makeTrain(scene, trackX, sky) {
+// Shade the train inside each portal. The shared limit moves beyond the
+// entire route for a rider so the cabin stays visible through the join.
+function clipAtTunnelEnds(train, limit) {
+  function clip(shader) {
+    shader.uniforms.trackEnd = limit;
+    shader.vertexShader = shader.vertexShader.replace('void main() {', `
+      varying float railZ;
+      void main() {
+        vec4 localPoint = vec4(position, 1.);
+        #ifdef USE_INSTANCING
+          localPoint = instanceMatrix * localPoint;
+        #endif
+        railZ = (modelMatrix * localPoint).z;`);
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `
+      uniform float trackEnd;
+      varying float railZ;
+      void main() {
+        float darkness = smoothstep(trackEnd - 13., trackEnd - 2., abs(railZ));
+        if (darkness >= 1.) discard;`);
+    // Apply before atmospheric fog, including on glass and lamp halos.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.082, .078, .133), darkness);
+      #include <fog_fragment>`);
+  }
+  train.traverse(part => {
+    // The original headlight material also lights the platform.
+    if (part.isSprite) part.material = part.material.clone();
+    if (part.material) part.material.onBeforeCompile = clip;
+  });
+}
+
+export function makeTrain(scene, trackX, sky, limit) {
   const train = new THREE.Group();
   train.position.set(trackX, 0, 18);
   scene.add(train);
   const metal = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 42, specular: 0x594c50 });
   const paint = enamel();
   const finishes = {
-    glass: glazing(sky, trackX),
+    glass: glazing(sky, train),
     route: sign('普通　アストラ', '#ffdda0', '#141421'),
     light: new THREE.MeshBasicMaterial({ color: 0xfff6c7 }),
     marker: new THREE.MeshBasicMaterial({ color: 0xa72e2d }),
   };
-  const doorCenters = [];
+  const centers = [];
+  const lining = doorLining();
   for (let car = 0; car < 3; car++) {
     // The coupler and lamp halos end at +.08, the rear shell at -47.96.
     // The platform step preserves the old +1.725 side stop in main.js.
     const coach = new THREE.Group();
-    coach.position.z = -8.07 - 16*car;
+    coach.position.z = -8.07 - cabin.spacing*car;
+    centers.push(coach.position.z);
     train.add(coach);
     const parts = fittings(coach, metal, paint);
     const body = new RoundedBoxGeometry(3.2, 3.1, 15.78, 3, .26);
     const { uv, position } = body.attributes;
-    // The rounded box has separate triangles. Leave the cab, far side and
-    // end caps on the uncut edge of the paint texture.
+    // Map the central doorway mask across each connected end, including
+    // the rounded lower lip. Keep the leading and trailing cab ends solid.
     for (let i = 0; i < uv.count; i += 3) {
       const platform = Math.min(position.getX(i), position.getX(i+1), position.getX(i+2)) > 1.32;
+      const joint = (car > 0 && Math.min(position.getZ(i), position.getZ(i+1), position.getZ(i+2)) > 7.6)
+        || (car < 2 && Math.max(position.getZ(i), position.getZ(i+1), position.getZ(i+2)) < -7.6);
       for (let j = i; j < i+3; j++) {
-        uv.setXY(j, platform ? .5 + position.getZ(j)/16 : 0, .5 + position.getY(j)/3.1);
+        const u = joint ? .5 + position.getX(j)/20 : platform ? .5 + position.getZ(j)/16 : 0;
+        uv.setXY(j, u, .5 + position.getY(j)/3.1);
       }
     }
     parts.add(body, paint, 0, 1.55, 0);
     if (car > 0) {
-      parts.box(rubber, 0, 1.445, 8, 2.695, 2.86, .24);
-      for (const z of [7.94, 8, 8.06]) parts.box(steel, 0, 1.445, z, 2.737, 2.86, .021);
+      // Hollow rubber surround with steel ribs around the passage.
+      for (const x of [-1.17,1.17]) {
+        parts.box(rubber, x, 1.445, 8, .36, 2.86, .24);
+        for (const z of [7.94,8,8.06]) parts.box(steel,x,1.445,z,.39,2.86,.021);
+      }
+      parts.box(rubber,0,2.65,8,2,.45,.24);
+      parts.box(rubber,0,.066,8,2,.10,.24);
     }
     const identity = ['クモハ 2103', 'サハ 2203', 'クハ 2104'][car];
     const labels = { ...finishes, number: sign(identity, '#fff1d8', '#242334') };
     sides(parts, car, labels);
-    for (const z of doorOffsets) doorCenters.push(coach.position.z + z);
     if (car === 0) cab(parts, coach, labels);
     underframe(parts);
     roof(parts, car);
@@ -389,7 +435,11 @@ export function makeTrain(scene, trackX, sky) {
   const template = new THREE.Group();
   const parts = fittings(template, metal, paint);
   sidePanels(parts, 1, finishes.glass).leaf(0);
+  parts.add(new THREE.PlaneGeometry(.76, 2.4).rotateY(-quarterTurn), lining, 1.563, 1.33, 0);
   parts.flush();
-  const doors = createDoorways(scene, train, doorCenters, template);
+  const interior = makeInteriors(centers, doorOffsets, lining);
+  train.add(interior);
+  const doors = createDoorways(scene, train, centers, doorOffsets, template, interior);
+  clipAtTunnelEnds(train, limit);
   return { train, doors };
 }

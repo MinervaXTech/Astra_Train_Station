@@ -229,19 +229,21 @@ export function createCoast(scene) {
   const skyline = new Uint8Array(384);
   coastalPlants(scene, randomSource(248));
   const random = randomSource(107);
-  headland(scene, -.94, .017, 131, 14, 0xad7990, random);
-  headland(scene, .37, .84, 193, 15, 0xb77991, random,
+  const headlands = new THREE.Group();
+  scene.add(headlands);
+  headland(headlands, -.94, .017, 131, 14, 0xad7990, random);
+  headland(headlands, .37, .84, 193, 15, 0xb77991, random,
     [0,.07,.16,.39,.35,.5,.66,.85,.97,.96,.72,.51,.39,.21,.13,.05,0], skyline);
-  headland(scene, 1.16, 1.79, 193, 22, 0x966d90, random,
+  headland(headlands, 1.16, 1.79, 193, 22, 0x966d90, random,
     [0,.19,.24,.36,.63,.71,.63,.8,.98,.91,.78,.52,.46,.52,.58,.32,.16,.14,.05,0], skyline);
-  headland(scene, 2.3, 6.19, 92, 17, 0x806888, random);
+  headland(headlands, 2.3, 6.19, 92, 17, 0x806888, random);
 
   // Overlapping ridges at different distances leave stretches of open horizon.
-  headland(scene, .58, .96, 128, 6, 0x785c81, random,
+  headland(headlands, .58, .96, 128, 6, 0x785c81, random,
     [0,.1,.19,.24,.57,.91,1,.91,.54,.49,.28,.37,.2,.06,0], skyline);
-  headland(scene, 1.36, 1.86, 128, 9, 0x5b507a, random,
+  headland(headlands, 1.36, 1.86, 128, 9, 0x5b507a, random,
     [0,.13,.24,.44,.47,.64,.87,.93,.74,.83,.7,.4,.28,.31,.22,.12,.05,0], skyline);
-  headland(scene, 2.03, 2.23, 128, 5, 0x796087, random,
+  headland(headlands, 2.03, 2.23, 128, 5, 0x796087, random,
     [0,.11,.22,.35,.74,1,.78,.47,.43,.23,.14,0], skyline);
 
   const sky = atmosphere(scene, sun, rockMap, linearMap(skyline,skyline.length,1));
@@ -261,7 +263,7 @@ export function createCoast(scene) {
   shadow.normalBias = .015;
   shadow.radius = 2;
   scene.add(sunset, sunset.target);
-  return sky;
+  return { ...sky, headlands };
 }
 
 // Low planting outside the railing, plus the shrubs along the track retaining wall.

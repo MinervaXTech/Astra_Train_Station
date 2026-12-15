@@ -252,9 +252,93 @@ function railings(scene) {
   for (const z of [-29.94,29.94]) span(-3.54,z,3.54,z);
 }
 
+const railLength = 108;
+
+// The two bores share the same wall pattern. Both lengths are whole
+// multiples of its pitch, so the view through every window agrees at the join.
+function makeTunnels(scene, trackX, headlands) {
+  const mouth = 40;
+  const pitch = 16;
+  const depth = 8*pitch;
+  const trackEnd = railLength/2;
+  const lining = new THREE.Group();
+  const stops = new THREE.Group();
+  scene.add(lining, stops);
+  const dark = new THREE.MeshBasicMaterial({ color: 0x151422 });
+  const map = canvasTexture(1024, 512, ctx => {
+    ctx.fillStyle = '#242231';
+    ctx.fillRect(0,0,1024,512);
+    for (let x = 0; x < 1024; x += 128) {
+      ctx.fillStyle = '#171623';
+      ctx.fillRect(x,0,9,512);
+      ctx.fillStyle = '#393443';
+      ctx.fillRect(x+9,0,3,512);
+    }
+    for (const y of [162, 343, 350, 357]) {
+      ctx.fillStyle = '#10101b';
+      ctx.fillRect(0,y,1024,6);
+      ctx.fillStyle = '#534655';
+      ctx.fillRect(0,y,1024,2);
+    }
+    const light = ctx.createRadialGradient(512,246,10,512,246,195);
+    light.addColorStop(0,'#ffbf7fb0');
+    light.addColorStop(1,'#ec895500');
+    ctx.fillStyle = light;
+    ctx.fillRect(0,0,1024,512);
+    ctx.fillStyle = '#181523';
+    ctx.fillRect(455,223,114,19);
+    ctx.fillStyle = '#ffdfa3';
+    ctx.fillRect(461,227,102,10);
+  });
+  map.wrapS = THREE.RepeatWrapping;
+  map.repeat.x = depth/pitch;
+  const wall = new THREE.MeshBasicMaterial({ map });
+  const length = trackEnd-mouth;
+  const shell = concrete(6, length);
+  for (const sign of [-1, 1]) {
+    const z = sign*(trackEnd+mouth)/2;
+    const face = sign*mouth;
+    const mid = sign*(mouth+depth/2);
+    for (const side of [-1, 1]) {
+      const x = trackX+side*2.56;
+      box(scene,[.7,7.4,length],[x,2.49,z],shell);
+      box(scene,[.86,7.4,.56],[x,2.49,face],shell,.06);
+      box(scene,[.38,1.32,.42],[trackX+side*1.81,4.93,face],shell,.04).rotation.z = side*Math.PI/4;
+      box(scene,[.12,6.1,.18],[trackX+side*2.16,1.87,face-sign*.31],steel);
+      box(scene,[.09,.87,.08],[trackX+side*2.16,1.42,face-sign*.42],bulb);
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(depth,7.4), wall);
+      panel.position.set(trackX+side*2.19,2.49,mid);
+      panel.rotation.y = -side*Math.PI/2;
+      lining.add(panel);
+    }
+    box(scene,[5.84,.64,length],[trackX,6.34,z],shell);
+    box(scene,[6.1,1.36,.62],[trackX,5.94,face],shell,.07);
+    box(scene,[6.18,.12,.75],[trackX,6.59,face],edge);
+    box(scene,[4.3,.12,.37],[trackX,5.21,face],steel);
+    box(stops,[4.48,7.4,.1],[trackX,2.49,sign*(trackEnd-.5)],dark);
+    for (const y of [-1.22,6]) box(lining,[4.4,.08,depth],[trackX,y,mid],dark);
+    box(lining,[4.4,7.4,.1],[trackX,2.49,sign*(mouth+depth)],dark);
+  }
+  // The short back walls block oblique views from the platform. A rider
+  // needs the longer lining and the whole train, including the gangways.
+  const limit = { value: trackEnd-.25 };
+  lining.visible = false;
+  return {
+    limit, length: 12*pitch,
+    setView(aboard, cameraZ) {
+      // The original horizon is a ring of meshes that intersects the bore.
+      // Hide it only while the passenger is enclosed by the tunnel walls.
+      headlands.visible = !aboard || Math.abs(cameraZ) < mouth+4;
+      stops.visible = !aboard;
+      lining.visible = aboard;
+      limit.value = aboard ? mouth+depth : trackEnd-.25;
+    },
+  };
+}
+
 function railBed(scene, sky) {
   const trackX = -5.05;
-  box(scene, [7, 1.55, 108], [-7.1, -1.985, 0], concrete(7, 108));
+  box(scene, [7, 1.55, railLength], [-7.1, -1.985, 0], concrete(7, railLength));
   const wall = concrete(106, 3.4);
   box(scene,[.21,.09,106],[-8.43,1,0],edge);
   box(scene, [2, 3.4, 106], [-9.45,-.7,0], wall);
@@ -262,8 +346,8 @@ function railBed(scene, sky) {
   box(scene,[.023,.022,106],[-8.45,-.05,0],0x594e53);
   row(scene, [2.6, .14, .3], [trackX, -1.14, -45], 91, 1, 0x38293c);
   for (const x of [trackX-.76,trackX+.76]) {
-    box(scene, [.11, .18, 108], [x, -.98, 0], steel);
-    box(scene, [.136, .026, 108], [x, -.884, 0], edge);
+    box(scene, [.11, .18, railLength], [x, -.98, 0], steel);
+    box(scene, [.136, .026, railLength], [x, -.884, 0], edge);
   }
   for (let z = -48; z <= 48; z+=12) {
     box(scene, [.16, 7.3,.16], [-7.52, 2.39,z], steel);
@@ -277,7 +361,8 @@ function railBed(scene, sky) {
     for (let i=0; i<5; i++) box(scene,[.115,.036,.115],[trackX,4.92+.064*i,z],edge);
   }
   for (const y of [4.32, 5.31, 5.73]) box(scene,[.023,.023,104],[trackX,y,0],steel);
-  return makeTrain(scene, trackX, sky);
+  const route = makeTunnels(scene, trackX, sky.headlands);
+  return { ...makeTrain(scene, trackX, sky, route.limit), route };
 }
 
 export function createStation(scene) {
@@ -294,7 +379,7 @@ export function createStation(scene) {
   row(scene, [.32,.014,.975], [-3.43,.005,-29.5],60,1,concrete(.32,1));
   tactilePath(scene);
   railings(scene);
-  const { train, doors } = railBed(scene, sky);
+  const { train, doors, route } = railBed(scene, sky);
   for (let z=-28; z<=12; z+=8) {
     box(scene, [.095,4.13,.095],[3.56,.865,z],steel);
     box(scene, [1.03,.082,.12],[3.1,2.9,z],steel);
@@ -302,7 +387,7 @@ export function createStation(scene) {
     flare(scene,[3,2.8,z],.83);
   }
   batchFittings(scene);
-  return { platform, train, doors, shelter: makeShelter(scene) };
+  return { platform, train, doors, route, shelter: makeShelter(scene) };
 }
 
 export function createPlayer() {
