@@ -1,4 +1,4 @@
-// Run after npm run build. The original nine-file M01 snapshot lives outside the game build.
+// Run after building the approved M04 game and fetching the published archives.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,6 +9,8 @@ const original = join(release, 'original');
 const out = join(release, 'site');
 const m02 = join(out,'ep01-m02');
 const m03 = join(out,'ep01-m03');
+const m04 = join(out,'ep01-m04');
+const m04Record = 'milestones/ep01-m04';
 const text = file => readFileSync(file, 'utf8');
 const sha = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const m01Hash = '5583b88bb696f45f3a40c14809180f9e951f88d48b0df4e867ac0386c65e9d46';
@@ -36,6 +38,11 @@ const cards = {
     title: 'Astra Train Station · Local train at sunset',
     description: 'Walk beside a Japanese commuter train, listen to the surf and open a passenger door to see the warm interior.',
     alt: 'An open train door casts warm light onto the seaside platform.',
+  },
+  m04: {
+    title: 'Astra Train Station · Seaside loop and window seats',
+    description: 'Board a three-car local train, take a window seat and ride the seaside loop back to the platform.',
+    alt: 'A view across the red window seats as the train passes through a tunnel.',
   },
   m02: {
     title: 'Astra Train Station · Seaside station at sunset',
@@ -74,24 +81,32 @@ function withPreview(html, path, { title, description, image, alt }) {
 <meta name="twitter:image:alt" content="${alt}">`);
 }
 
-// M02 is already archived. Verify it before building the latest game.
-const m02Sum = '3942f3a944fcdc6c7434afca4eecf5276bede3ad039fe4780380e4ec9e35b64f';
-assert.equal(sha(join(m02,'SHA256SUMS')),m02Sum);
-for (const line of text(join(m02,'SHA256SUMS')).trim().split('\n')) {
-  const [hash,file] = line.split('  ');
-  assert.equal(sha(join(m02,file)),hash);
+// Keep the published M02 and M03 games and records byte-for-byte.
+function verifyArchive(folder, pinnedSum) {
+  assert.equal(sha(join(folder,'SHA256SUMS')),pinnedSum);
+  for (const line of text(join(folder,'SHA256SUMS')).trim().split('\n')) {
+    const [hash,file] = line.split('  ');
+    assert.equal(sha(join(folder,file)),hash);
+  }
 }
-const csv = text(join(m02,'usage.csv'));
-const data = JSON.parse(text(join(m02,'milestone.json')));
+verifyArchive(m02,'3942f3a944fcdc6c7434afca4eecf5276bede3ad039fe4780380e4ec9e35b64f');
+verifyArchive(m03,'38432d7b362569b166a2eba5f0efe7a68e5f0bd37bc5f5e1c543ebdb780520a5');
 
-mkdirSync(join(m03,'assets'),{recursive:true});
 const game = text('dist/index.html');
 const asset = game.match(/src="\/(assets\/index-[\w-]+\.js)"/)[1];
-cpSync(join('dist',asset),join(m03,asset));
+const approved = JSON.parse(text(join(m04Record,'milestone.json')));
+assert.equal(sha(join('dist',asset)),'1a5f2a7052ac8409070c8297e162c63c0eb7a4493a09cd108da5c84ade4b74f6');
+mkdirSync(join(m04,'assets'),{recursive:true});
+cpSync(join('dist',asset),join(m04,asset));
 const gameHTML = game
   .replace('src="/assets/', 'src="./assets/')
-  .replace('<title>Astra Train Station · Version 2</title>', '<title>Astra Train Station · Milestone 3</title>');
-writeFileSync(join(m03,'game.html'),withPreview(gameHTML, '/ep01-m03/game.html', cards.m03));
+  .replace('<title>Astra Train Station · Version 2</title>', '<title>Astra Train Station · Milestone 4</title>');
+writeFileSync(join(m04,'game.html'),withPreview(gameHTML, '/ep01-m04/game.html', cards.m04));
+const downloads = ['usage.csv','follow-up.csv','milestone.json'];
+for (const file of downloads) cpSync(join(m04Record,file),join(m04,file));
+cpSync('series/ep02-m10/after-source.zip',join(m04,'source.zip'));
+const m04Checksums = ['game.html',asset,...downloads,'source.zip'].map(file=>sha(join(m04,file))+'  '+file);
+writeFileSync(join(m04,'SHA256SUMS'),m04Checksums.join('\n')+'\n');
 
 // Both milestone exports contain plain, unquoted fields.
 function readRows(source) {
@@ -104,33 +119,17 @@ function readRows(source) {
     return row;
   });
 }
-const rows = readRows(csv);
-const sum = key => rows.reduce((s,r)=>s+r[key],0);
-assert.equal(sum('total'),6717056);
-assert.equal(data.total_tokens,sum('total'));
+const data = JSON.parse(text(join(m02,'milestone.json')));
+const rows = readRows(text(join(m02,'usage.csv')));
+assert.equal(data.total_tokens,6717056);
+assert.equal(data.total_tokens, rows.reduce((sum,row) => sum + row.total, 0));
 
-const m03Csv = text('milestones/m03.csv');
-const m03Rows = readRows(m03Csv);
-const m03Total = m03Rows.reduce((sum, row) => sum + row.total, 0);
-const m03Scope = 'Five completed development turns cover the train exterior, coast, soundscape and sliding doors. Counts include cached input once. Publishing, timeline updates and automated reviews are outside the total.';
-const m03Data = {
-  name: 'ep01-m03',
-  title: 'Local train at sunset',
-  timezone: 'Asia/Kuala_Lumpur',
-  start: m03Rows[0].start_myt,
-  end: m03Rows.at(-1).end_myt,
-  game: 'game.html',
-  previous_game: '../ep01-m02/game.html',
-  game_commit: '1d8444debc95f1ab699f6caba44d64dfe6c5bf78',
-  scope: m03Scope,
-  measurement_gap: 'One automated review has no usage count. Development counts are complete.',
-  total_tokens: m03Total,
-  rows: m03Rows,
-};
-writeFileSync(join(m03,'usage.csv'),m03Csv);
-writeFileSync(join(m03,'milestone.json'),JSON.stringify(m03Data,null,2)+'\n');
-const m03Checksums = ['game.html',asset,'usage.csv','milestone.json'].map(file=>sha(join(m03,file))+'  '+file);
-writeFileSync(join(m03,'SHA256SUMS'),m03Checksums.join('\n')+'\n');
+const m03Data = JSON.parse(text(join(m03,'milestone.json')));
+const m03Rows = readRows(text(join(m03,'usage.csv')));
+assert.equal(m03Data.total_tokens, m03Rows.reduce((sum,row) => sum + row.total, 0));
+const m04Rows = readRows(text(join(m04,'usage.csv')));
+readRows(text(join(m04,'follow-up.csv')));
+assert.equal(approved.total_tokens, m04Rows.reduce((sum,row) => sum + row.total, 0));
 
 const first = JSON.parse(text(join(original,'milestone.json')));
 const firstRows = readRows(text(join(original,'usage.csv')));
@@ -179,8 +178,10 @@ const records = record('m01', 'M01 · First playable station', firstRows, firstC
   [['usage.csv','Usage CSV'],['milestone.json','Milestone record'],['before-source.zip','Draft source'],['after-source.zip','Approved source'],['ep01-m01/SHA256SUMS','Checksums'],['ep01-m01/index.html','Original archive']])
   + record('m02', 'M02 · Seaside station at sunset', rows, rows, data.scope,
     [['ep01-m02/usage.csv','Usage CSV'],['ep01-m02/milestone.json','Milestone record'],['ep01-m02/SHA256SUMS','Checksums']])
-  + record('m03', 'M03 · Local train at sunset', m03Rows, m03Rows, m03Scope,
-    [['ep01-m03/usage.csv','Usage CSV'],['ep01-m03/milestone.json','Milestone record'],['ep01-m03/SHA256SUMS','Checksums']]);
+  + record('m03', 'M03 · Local train at sunset', m03Rows, m03Rows, m03Data.scope,
+    [['ep01-m03/usage.csv','Usage CSV'],['ep01-m03/milestone.json','Milestone record'],['ep01-m03/SHA256SUMS','Checksums']])
+  + record('m04', 'M04 · Seaside loop and window seats', m04Rows, m04Rows, approved.scope,
+    [['ep01-m04/usage.csv','Usage CSV'],['ep01-m04/follow-up.csv','Follow-up CSV'],['ep01-m04/milestone.json','Milestone record'],['ep01-m04/source.zip','Game source'],['ep01-m04/SHA256SUMS','Checksums']]);
 
 // The newest milestone opens at the root. Each earlier milestone has its own URL.
 const template = text('milestones/station.html');
@@ -189,7 +190,8 @@ const script = text('milestones/station.js');
 const entries = {
   m01: { path: '/m01.html', heading: 'First playable station', game: 'after.html' },
   m02: { path: '/m02.html', heading: 'Seaside station at sunset', game: 'ep01-m02/game.html' },
-  m03: { path: '/', heading: 'Local train at sunset', game: 'ep01-m03/game.html' },
+  m03: { path: '/m03.html', heading: 'Local train at sunset', game: 'ep01-m03/game.html' },
+  m04: { path: '/', heading: approved.title, game: 'ep01-m04/game.html' },
 };
 for (const [id, { path, heading, game }] of Object.entries(entries)) {
   const html = template
@@ -198,15 +200,20 @@ for (const [id, { path, heading, game }] of Object.entries(entries)) {
     .replace('{{title}}', cards[id].title)
     .replace('{{heading}}', heading)
     .replace('{{game}}', game)
+    .replaceAll('{{m04Image}}', new URL(cards.m04.image).pathname)
     .replaceAll('{{m03Image}}', new URL(cards.m03.image).pathname)
     .replace('{{records}}', () => records)
     .replaceAll('{{m01Image}}', new URL(cards.m01.image).pathname)
     .replaceAll('{{m02Image}}', new URL(cards.m02.image).pathname)
     .replace('{{m01Tokens}}', number(total(firstCode,'total')))
     .replace('{{m02Tokens}}', number(data.total_tokens))
-    .replace('{{m03Tokens}}', number(m03Total))
+    .replace('{{m03Tokens}}', number(m03Data.total_tokens))
     .replace('{{m01Elapsed}}', time(elapsed(firstCode)))
     .replace('{{m02Elapsed}}', time(elapsed(rows)))
-    .replace('{{m03Elapsed}}', time(elapsed(m03Rows)));
-  writeFileSync(join(out, path === '/' ? 'index.html' : path.slice(1)), withPreview(html,path,cards[id]));
+    .replace('{{m03Elapsed}}', time(elapsed(m03Rows)))
+    .replace('{{m04Tokens}}', number(approved.total_tokens))
+    .replace('{{m04Elapsed}}', time(elapsed(m04Rows)));
+  const page = withPreview(html,path,cards[id]);
+  writeFileSync(join(out, path === '/' ? 'index.html' : path.slice(1)), page);
+  if (id === 'm04') writeFileSync(join(out,'m04.html'), page);
 }

@@ -54,6 +54,8 @@
         <span id="look"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>Click or drag to look</span>
         <span id="release"><kbd>Esc</kbd> Release</span>
         <span id="doors" hidden><kbd>E</kbd> Doors</span>
+        <span id="ride" hidden><kbd>T</kbd> Ride</span>
+        <span id="seat" hidden><kbd>F</kbd> Sit or stand</span>
         <span id="mute" hidden><kbd>M</kbd> Mute</span>
         <button id="draft" hidden>Play first draft</button>
       </div>
@@ -74,10 +76,16 @@
             <span>First person<em> · Seaside shelter</em></span>
           </span>
         </a>
-        <a href="/" id="m03" class="stop">
+        <a href="/m03.html" id="m03" class="stop">
           <img src="{{m03Image}}" alt="">
           <span class="caption"><strong>Milestone 3</strong><time datetime="2026-12-14">14 Dec</time>
             <span>Local train<em> · Sliding doors</em></span>
+          </span>
+        </a>
+        <a href="/" id="m04" class="stop">
+          <img src="{{m04Image}}" alt="">
+          <span class="caption"><strong>Milestone 4</strong><time datetime="2026-12-15">15 Dec</time>
+            <span>Train loop<em> · Window seats</em></span>
           </span>
         </a>
       </div>
@@ -91,6 +99,7 @@
         <tr><th scope="row"><button id="usage-m01" aria-expanded="false" aria-controls="record-m01"><span aria-hidden="true"></span>Milestone 1</button></th><td>{{m01Tokens}}</td><td>{{m01Elapsed}}</td></tr>
         <tr><th scope="row"><button id="usage-m02" aria-expanded="false" aria-controls="record-m02"><span aria-hidden="true"></span>Milestone 2</button></th><td>{{m02Tokens}}</td><td>{{m02Elapsed}}</td></tr>
         <tr><th scope="row"><button id="usage-m03" aria-expanded="false" aria-controls="record-m03"><span aria-hidden="true"></span>Milestone 3</button></th><td>{{m03Tokens}}</td><td>{{m03Elapsed}}</td></tr>
+        <tr><th scope="row"><button id="usage-m04" aria-expanded="false" aria-controls="record-m04"><span aria-hidden="true"></span>Milestone 4</button></th><td>{{m04Tokens}}</td><td>{{m04Elapsed}}</td></tr>
       </tbody>
     </table>
     {{records}}

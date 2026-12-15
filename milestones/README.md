@@ -1,42 +1,37 @@
 # Astra milestone replay
 
-The [station timeline](https://train.sinkalan.com/) opens with Milestone 3 selected. The [Milestone 1](https://train.sinkalan.com/m01.html) and [Milestone 2](https://train.sinkalan.com/m02.html) links open their original builds in the same timeline. Select a thumbnail to play that build. **Compare** shows M1 and M2 from either of those milestones, or M2 and M3 from M3. **Play** returns to the active walk. Selecting Milestone 1 also exposes the first draft.
+The [station timeline](https://train.sinkalan.com/) opens on Milestone 4. Each milestone has a direct timeline URL from `/m01.html` through `/m04.html`. **Compare** pairs M1 with M2, M3 with M2, and M4 with M3. **Play** loads the selected game. M4 adds a forward train loop, three connected cars and window seats. Use E for doors, F to sit or stand and T to ride.
 
-**Token usage** starts with a summary table for all milestones. Select a milestone thumbnail or click its name in the table to see its individual turns, timings, CSV downloads and records. Click the expanded name to close it. M01 counts its first 11 turns through the final code change. M02 counts three development turns through the screenshots. M03 counts five completed turns through the final door checks. Publication and timeline work are outside the development counts. The original M01 dashboard and eight companion files are also available in the [unchanged archive](https://train.sinkalan.com/ep01-m01/index.html).
+The timeline reports development usage for each milestone. The [M4 record](ep01-m04/milestone.json) identifies the approved game, and the M4 usage row links to separate follow-up counts. The pinned M1, M2 and M3 archives are checked before building the timeline.
 
-## Link previews
+## Rebuild Milestone 4 locally
 
-The timeline pages and the M03 game page include Open Graph and Twitter Card tags in the HTML. The builder copies the 1200 × 630 screenshots `m01-share.jpg`, `m02-share.jpg` and `m03-share.jpg` into `assets/` with a content hash in each filename. When changing a screenshot, upload the new JPEG before updating its HTML pages. Keep older images available for cached links. The M01 and M02 archives retain their existing checksums.
-
-## Rebuild the dashboard locally
-
-Run these commands from Version 2. Skip downloads for snapshots already on disk.
+Run from the Version 2 repository with its existing dependencies installed. Fetch the live M1, M2 and M3 archives if the files are unavailable locally.
 
 ```bash
-mkdir -p .sites-runtime/train-release/original
-(
-  cd .sites-runtime/train-release/original || exit
-  curl -fsS --remote-name-all 'https://train.sinkalan.com/ep01-m01/{index.html,before.html,after.html,before-source.zip,after-source.zip,milestone.json,usage.csv,restore-draft.patch,SHA256SUMS}'
-  sha256sum -c SHA256SUMS
-)
-mkdir -p .sites-runtime/train-release/site/ep01-m02/assets
-(
-  cd .sites-runtime/train-release/site/ep01-m02 || exit
-  curl -fsS --remote-name-all 'https://train.sinkalan.com/ep01-m02/{game.html,usage.csv,milestone.json,SHA256SUMS}'
-  curl -fsS -o assets/index-DpyRvle3.js 'https://train.sinkalan.com/ep01-m02/assets/index-DpyRvle3.js'
-  sha256sum -c SHA256SUMS
-)
+release=.sites-runtime/train-release
+mkdir -p "$release/original" "$release/site/ep01-m02" "$release/site/ep01-m03"
+for milestone in ep01-m01 ep01-m02 ep01-m03; do
+  target="$release/site/$milestone"
+  if [ "$milestone" = ep01-m01 ]; then target="$release/original"; fi
+  curl --fail --silent --show-error "https://train.sinkalan.com/$milestone/SHA256SUMS" -o "$target/SHA256SUMS"
+  while read -r hash key; do
+    mkdir -p "$(dirname "$target/$key")"
+    curl --fail --silent --show-error "https://train.sinkalan.com/$milestone/$key" -o "$target/$key"
+  done < "$target/SHA256SUMS"
+  (cd "$target" && sha256sum --check SHA256SUMS) || exit 1
+done
 npm run build
 node milestones/build.mjs
 ```
 
-The builder checks the M01 dashboard hash, archive checksums and historical usage totals. It embeds `station.css` and `station.js` in the shared `station.html` template and writes the site to `.sites-runtime/train-release/site/`. To preview the complete site locally, include the existing root-level M01 games and downloads alongside the generated files.
+The builder writes the release to `.sites-runtime/train-release/site/` and checks the new game bundle against the build from the approved tag. For a local preview, copy the root M1 files alongside the generated timeline first.
 
 ```bash
-mkdir -p .sites-runtime/train-release/preview
-cp -R .sites-runtime/train-release/original/. .sites-runtime/train-release/preview/
-cp -R .sites-runtime/train-release/site/. .sites-runtime/train-release/preview/
-python3 -m http.server 5197 --bind 127.0.0.1 --directory .sites-runtime/train-release/preview
+mkdir -p "$release/preview"
+cp -R "$release/original/." "$release/preview/"
+cp -R "$release/site/." "$release/preview/"
+python3 -m http.server 5197 --bind 127.0.0.1 --directory "$release/preview"
 ```
 
-M01 keeps its original usage.csv, milestone.json, game files, source archives, patch and checksum file at their original URLs. The index.html entry in the original checksum file refers to the archived homepage. Use the copy inside ep01-m01 for a full M01 checksum check. M02 has its own CSV, JSON and checksums under ep01-m02. M3 runs at `ep01-m03/game.html`. Its usage CSV, milestone record and checksums are available from the M3 row.
+The public M4 game is at `/ep01-m04/game.html`. The game bundle, source ZIP, usage files, record and checksums are in the same folder. Upload new supporting files before the timeline pages. Keep the earlier milestone archives and existing hashed assets available.
