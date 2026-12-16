@@ -314,7 +314,7 @@ export function headland(scene, start, end, radius, height, color, random, profi
 }
 
 export function createCoast(scene, station) {
-  const sun = new THREE.Vector3(1, .586, -.78).normalize();
+  const sun = new THREE.Vector3(1, .508, -.89).normalize();
   const rockMap = shoals(station, randomSource(402));
   const skyline = new Uint8Array(384);
 
@@ -352,7 +352,7 @@ export function createCoast(scene, station) {
   scene.fog = new THREE.FogExp2(0xd8d9d4, .013);
   const bounce = new THREE.HemisphereLight(0xcbd9ef, 0xe4cfb6, 1.55);
   scene.add(bounce);
-  const sunset = new THREE.DirectionalLight(0xffddb3, 5.22);
+  const sunset = new THREE.DirectionalLight(0xffd6a7, 6.55);
   sunset.target.position.set(0, 1, 0);
   // Light from the seaward limb of the low sun.
   sunset.position.copy(sunset.target.position).addScaledVector(sun, 80);
@@ -366,7 +366,7 @@ export function createCoast(scene, station) {
   shadow.mapSize.set(4096, 1024);
   shadow.bias = -.000035;
   shadow.normalBias = .009;
-  shadow.radius = 1.08;
+  shadow.radius = 1.56;
   scene.add(sunset, sunset.target);
   const dayFog=scene.fog.color.clone(), eveningFog=new THREE.Color(0xffb093);
   let atSea = false;
@@ -380,8 +380,8 @@ export function createCoast(scene, station) {
     bounce.color.set(atSea ? 0xffe2ff : 0xcbd9ef);
     bounce.groundColor.set(atSea ? 0xbfb5f0 : 0xe4cfb6);
     bounce.intensity = atSea ? 1.25 : 1.55;
-    sunset.color.set(atSea ? 0xffb566 : 0xffddb3);
-    sunset.intensity = atSea ? 6.3 : 5.22;
+    sunset.color.set(atSea ? 0xffb566 : 0xffd6a7);
+    sunset.intensity = atSea ? 6.3 : 6.55;
     sunset.position.copy(sunset.target.position).addScaledVector(
       atSea ? new THREE.Vector3(.106,.204,-1).normalize() : sun, 80);
     if (atSea) sunset.position.x += 4.8;

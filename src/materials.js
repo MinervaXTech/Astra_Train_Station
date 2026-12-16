@@ -41,8 +41,6 @@ function grain(stretch) {
 }
 
 export const aggregate = grain(1);
-const grainMap = grain(17);
-
 export function concrete(width, length) {
   const map = aggregate.clone();
   map.anisotropy = 8;
@@ -57,9 +55,6 @@ export const steel = new THREE.MeshStandardMaterial({
 });
 export const edge = new THREE.MeshStandardMaterial({
   color: 0xaeb4b5, metalness: .4, roughness: .33, map: aggregate,
-});
-export const wood = new THREE.MeshStandardMaterial({
-  color: 0xfff9ee, map: grainMap, roughness: .62,
 });
 export const bulb = new THREE.MeshBasicMaterial({ color: 0xfff3bc });
 const halo = canvasTexture(128, 128, paint => {

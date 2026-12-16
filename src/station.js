@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { makeTrain } from './train.js';
 import { createCoast } from './coast.js';
 import { createSeaside } from './scenery.js';
-import { bulb, canvasTexture, concrete, edge, steel, wood } from './materials.js';
+import { bulb, canvasTexture, concrete, edge, steel } from './materials.js';
 
 // Sizes are [width, height, depth]. Positions are [x, y, z] at the box center.
 function box(parent, size, position, color, rounding = 0) {
@@ -38,7 +38,7 @@ function row(scene, size, [x, y, z], count, spacing, color) {
 
 // Pack repeated fittings together without changing their parent's local bounds.
 function batchFittings(parent) {
-  for (const material of [steel, edge, wood, bulb]) {
+  for (const material of [steel, edge, bulb]) {
     const parts = parent.children.filter(m => m.material === material && !m.isInstancedMesh
       && m.geometry.type === 'BoxGeometry' && !m.children.length);
     if (parts.length < 2) continue;
@@ -314,8 +314,8 @@ export function createStation(world) {
   const { train, doors, route } = railBed(world, scene, sky);
   batchFittings(scene);
   const shelter=makeShelter(scene);
-  architecture(scene,doors,train,shelter,contact);
-  return { platform, train, doors, route, shelter };
+  const glass=architecture(scene,doors,train,shelter,contact);
+  return { platform, train, doors, route, shelter, glass };
 }
 
 export function createPlayer() {
