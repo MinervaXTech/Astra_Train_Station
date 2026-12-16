@@ -1,0 +1,335 @@
+diff --git a/index.html b/index.html
+index 120126f..e97ec0a 100644
+--- a/index.html
++++ b/index.html
+@@ -7,7 +7,7 @@
+     <style>
+       body { margin: 0; background: #ffcca3; }
+       canvas { display: block; }
+-      #input, #sound, #door-hint {
++      #input, #sound, #door-hint, #clear-track {
+         position: fixed;
+         bottom: 16px;
+         padding: 7px 12px;
+@@ -17,7 +17,7 @@
+         font: 14px system-ui, sans-serif;
+       }
+       #input { left: 16px; pointer-events: none; }
+-      #door-hint {
++      #door-hint, #clear-track {
+         left: 50%;
+         bottom: 68px;
+         transform: translateX(-50%);
+@@ -28,16 +28,17 @@
+       #sound:hover { background: #14152bf2; }
+       #sound:focus-visible { outline: 2px solid #ffe4aa; outline-offset: 2px; }
+       kbd { margin-left: 4px; padding: 1px 4px; border: 1px solid #ffe4aa99; border-radius: 3px; color: #ffe4aa; font: 12px system-ui, sans-serif; }
+-      @media (max-width: 380px) {
++      @media (max-width: 455px) {
+         #sound { bottom: 54px; }
+-        #door-hint { bottom: 100px; }
++        #door-hint, #clear-track { bottom: 100px; }
+       }
+     </style>
+   </head>
+   <body>
+-    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Escape releases the mouse."></canvas>
++    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Press T to depart. Escape releases the mouse."></canvas>
+     <output id="input">Click to look · WASD to walk</output>
+     <output id="door-hint" hidden>Press <kbd>E</kbd> to <span>open</span></output>
++    <output id="clear-track" hidden>Move clear, then press <kbd>T</kbd> again</output>
+     <button id="sound" type="button" aria-keyshortcuts="M">
+       <span>Mute</span> <kbd aria-hidden="true">M</kbd>
+     </button>
+diff --git a/src/doors.js b/src/doors.js
+index 32b62c7..cac981f 100644
+--- a/src/doors.js
++++ b/src/doors.js
+@@ -152,6 +152,12 @@ export function createDoorways(scene, train, centers, template) {
+   });
+ 
+   return {
++    closeAll() {
++      for (const door of doors) door.open = false;
++    },
++    get closed() {
++      return doors.every(door => !door.open && door.progress === 0);
++    },
+     update(position, seconds) {
+       const dx = position.x - (train.position.x+1.6);
+       let nearby;
+diff --git a/src/main.js b/src/main.js
+index d799dba..aee1c84 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -13,7 +13,7 @@ const renderer = new THREE.WebGLRenderer({
+   antialias: true,
+ });
+ 
+-// The station and sunset are stationary. Render their shadows only once.
++// Cache the sunset shadows except while the train moves.
+ renderer.shadowMap.enabled = true;
+ renderer.shadowMap.type = THREE.PCFShadowMap;
+ renderer.shadowMap.autoUpdate = false;
+@@ -47,7 +47,7 @@ function tuneResolution(seconds) {
+   }
+ }
+ 
+-const { platform, train, shelter, doors } = createStation(scene);
++const { platform, train, shelter, doors, trackEnd } = createStation(scene);
+ 
+ // Leave room for the player's body on both sides of each boundary.
+ const radius = 0.4;
+@@ -57,6 +57,7 @@ const deck = new THREE.Box3().setFromObject(shelter.deck).expandByScalar(-radius
+ const obstacles = [train, ...shelter.solids].map(mesh =>
+   new THREE.Box3().setFromObject(mesh).expandByScalar(radius),
+ );
++const trainBounds = obstacles[0];
+ 
+ const canvas = renderer.domElement;
+ const input = document.querySelector('#input');
+@@ -64,6 +65,7 @@ setupSound(canvas, document.querySelector('#sound'));
+ const doorHint = document.querySelector('#door-hint');
+ const doorAction = doorHint.querySelector('span');
+ let nearbyDoor;
++let departure = 'parked';
+ const held = new Set();
+ const tapped = new Set();
+ const controls = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D' };
+@@ -82,7 +84,8 @@ function showInput() {
+   const hint = document.pointerLockElement === canvas
+     ? 'WASD to walk · Esc to release'
+     : dragOnly ? 'Drag to look · WASD to walk' : 'Click to look · WASD to walk';
+-  input.textContent = held.size ? [...held].join(' + ') : hint;
++  const walk = held.size ? [...held].join(' + ') : hint;
++  input.textContent = departure === 'parked' ? walk + ' · T to depart' : walk;
+ }
+ 
+ function clearInput() {
+@@ -118,8 +121,16 @@ showInput();
+ 
+ window.addEventListener('keydown', event => {
+   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
++  if (event.code === 'KeyT' || event.key.toLowerCase() === 't') {
++    if (departure === 'parked' && pathClear()) {
++      doors.closeAll();
++      departure = 'closing';
++      showInput();
++    }
++    return;
++  }
+   if (event.code === 'KeyE' || event.key.toLowerCase() === 'e') {
+-    if (nearbyDoor) nearbyDoor.open = !nearbyDoor.open;
++    if (departure === 'parked' && nearbyDoor) nearbyDoor.open = !nearbyDoor.open;
+     return;
+   }
+   const key = movementKey(event);
+@@ -157,6 +168,55 @@ function moveAlong(axis, distance) {
+   }
+ }
+ 
++// The cab faces +Z. Check the whole strip ahead, including the player's
++// radius, both on T and after the player has had time to walk during closure.
++let warningTimer;
++const warning = document.querySelector('#clear-track');
++function pathClear() {
++  const { x, z } = camera.position;
++  const { min, max } = trainBounds;
++  const blocked = x > min.x && x < max.x && z > min.z;
++  clearTimeout(warningTimer);
++  warning.hidden = !blocked;
++  if (blocked) warningTimer = setTimeout(() => { warning.hidden = true; }, 2500);
++  return !blocked;
++}
++
++const startZ = train.position.z;
++const rearZ = trainBounds.min.z;
++let travelTime = 0;
++
++function updateTrain(seconds) {
++  if (departure === 'parked') return doors.update(camera.position, seconds);
++  if (departure === 'closing') {
++    doors.update(camera.position, seconds);
++    if (!doors.closed) return;
++    if (!pathClear()) {
++      departure = 'parked';
++      showInput();
++      return;
++    }
++    // Reserve the swept path before the first movement. Only the trailing
++    // edge retreats, so even a slow frame cannot push or trap the player.
++    trainBounds.max.z = trackEnd;
++    departure = 'moving';
++    return;
++  }
++  if (departure !== 'moving') return;
++
++  // Accelerate from rest for four seconds, then cruise at 16 units/s.
++  travelTime += seconds;
++  const distance = travelTime < 4 ? 2 * travelTime ** 2 : 16 * (travelTime - 2);
++  train.position.z = startZ + distance;
++  trainBounds.min.z = rearZ + distance;
++  renderer.shadowMap.needsUpdate = true;
++  if (trainBounds.min.z >= trackEnd) {
++    train.visible = false;
++    trainBounds.makeEmpty();
++    departure = 'gone';
++  }
++}
++
+ const direction = new THREE.Vector3();
+ const speed = 10; // World units per second
+ let previousTime;
+@@ -186,8 +246,9 @@ function frame(time) {
+     }
+   }
+ 
+-  const nextDoor = doors.update(camera.position, seconds);
++  const nextDoor = updateTrain(seconds);
+   if (nextDoor !== nearbyDoor) {
++    if (nextDoor) warning.hidden = true;
+     nearbyDoor = nextDoor;
+     doorHint.hidden = !nearbyDoor;
+   }
+diff --git a/src/station.js b/src/station.js
+index db202c6..9172b41 100644
+--- a/src/station.js
++++ b/src/station.js
+@@ -252,9 +252,10 @@ function railings(scene) {
+   for (const z of [-29.94,29.94]) span(-3.54,z,3.54,z);
+ }
+ 
++const railLength = 108;
+ function railBed(scene, sky) {
+   const trackX = -5.05;
+-  box(scene, [7, 1.55, 108], [-7.1, -1.985, 0], concrete(7, 108));
++  box(scene, [7, 1.55, railLength], [-7.1, -1.985, 0], concrete(7, railLength));
+   const wall = concrete(106, 3.4);
+   box(scene,[.21,.09,106],[-8.43,1,0],edge);
+   box(scene, [2, 3.4, 106], [-9.45,-.7,0], wall);
+@@ -262,8 +263,8 @@ function railBed(scene, sky) {
+   box(scene,[.023,.022,106],[-8.45,-.05,0],0x594e53);
+   row(scene, [2.6, .14, .3], [trackX, -1.14, -45], 91, 1, 0x38293c);
+   for (const x of [trackX-.76,trackX+.76]) {
+-    box(scene, [.11, .18, 108], [x, -.98, 0], steel);
+-    box(scene, [.136, .026, 108], [x, -.884, 0], edge);
++    box(scene, [.11, .18, railLength], [x, -.98, 0], steel);
++    box(scene, [.136, .026, railLength], [x, -.884, 0], edge);
+   }
+   for (let z = -48; z <= 48; z+=12) {
+     box(scene, [.16, 7.3,.16], [-7.52, 2.39,z], steel);
+@@ -277,7 +278,7 @@ function railBed(scene, sky) {
+     for (let i=0; i<5; i++) box(scene,[.115,.036,.115],[trackX,4.92+.064*i,z],edge);
+   }
+   for (const y of [4.32, 5.31, 5.73]) box(scene,[.023,.023,104],[trackX,y,0],steel);
+-  return makeTrain(scene, trackX, sky);
++  return makeTrain(scene, trackX, sky, railLength / 2);
+ }
+ 
+ export function createStation(scene) {
+@@ -302,7 +303,7 @@ export function createStation(scene) {
+     flare(scene,[3,2.8,z],.83);
+   }
+   batchFittings(scene);
+-  return { platform, train, doors, shelter: makeShelter(scene) };
++  return { platform, train, doors, trackEnd: railLength / 2, shelter: makeShelter(scene) };
+ }
+ 
+ export function createPlayer() {
+diff --git a/src/train.js b/src/train.js
+index 5667555..f08d323 100644
+--- a/src/train.js
++++ b/src/train.js
+@@ -11,9 +11,9 @@ const doorOffsets = [-5.36, 0, 5.36];
+ 
+ // Use the coast's sky function and cloud map in the reflected direction. No
+ // second scene render. The dim shapes behind the glass move with parallax.
+-function glazing({ skyColor, uniforms }, trackX) {
++function glazing({ skyColor, uniforms }, train) {
+   return new THREE.ShaderMaterial({
+-    uniforms: { ...uniforms, trackX: { value: trackX } },
++    uniforms: { ...uniforms, trainPosition: { value: train.position }, startZ: { value: train.position.z } },
+     vertexShader: `
+       varying vec3 world, outward;
+       void main() {
+@@ -28,7 +28,8 @@ function glazing({ skyColor, uniforms }, trackX) {
+     fragmentShader: `
+       varying vec3 world, outward;
+       uniform vec3 sun;
+-      uniform float trackX;
++      uniform vec3 trainPosition;
++      uniform float startZ;
+       uniform sampler2D noiseMap;
+       ${skyColor}
+       void main() {
+@@ -60,6 +61,8 @@ function glazing({ skyColor, uniforms }, trackX) {
+             reflected += vec3(.86, .68, .39)*(1.-smoothstep(.02, .105, length(arm)));
+           }
+           vec3 p = world + view * (.36 / max(.12, incidence));
++          // Interior lights and straps ride with the car, reflections stay in world space.
++          p.z -= trainPosition.z - startZ;
+           float u = abs(fract(p.z*.746)-.5);
+           float lamp = (1.-smoothstep(.015, .025, abs(p.y-2.34))) * (1.-smoothstep(.39, .41, u));
+           inside += vec3(.94, .59, .26) * (lamp + .16*exp(-abs(p.y-2.34)*9.));
+@@ -69,7 +72,7 @@ function glazing({ skyColor, uniforms }, trackX) {
+           inside += vec3(.57, .42, .29)*(1.-smoothstep(.004, .012, min(ring, stem)));
+           inside *= .65+.35*smoothstep(.009, .021, u);
+         } else {
+-          float pillar = abs(abs(world.x-trackX+view.x*.6)-1.01);
++          float pillar = abs(abs(world.x-trainPosition.x+view.x*.6)-1.01);
+           inside += vec3(.083, .093, .19)*smoothstep(1.4, 2.5, world.y);
+           inside *= .51+.49*smoothstep(.035, .056, pillar);
+           inside *= .45+.55*smoothstep(1.35, 1.39, world.y+view.y*.44);
+@@ -342,14 +345,43 @@ function roof({box, bar}, car) {
+   box(navy, 0, 4.283, -.525, 1.866, .051, .128);
+ }
+ 
+-export function makeTrain(scene, trackX, sky) {
++// Fade each part over the last stretch of rail, even when looking back
++// from the platform end. Use one screen-space pattern for all layers so
++// the opaque shell, glass and instanced doors disappear together.
++function fadeAtTrackEnd(train, trackEnd) {
++  function fade(shader) {
++    shader.uniforms.trackEnd = { value: trackEnd };
++    shader.vertexShader = shader.vertexShader.replace('void main() {', `
++      varying float railZ;
++      void main() {
++        vec4 localPoint = vec4(position, 1.);
++        #ifdef USE_INSTANCING
++          localPoint = instanceMatrix * localPoint;
++        #endif
++        railZ = (modelMatrix * localPoint).z;`);
++    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `
++      uniform float trackEnd;
++      varying float railZ;
++      void main() {
++        float fade = smoothstep(trackEnd - 14., trackEnd, railZ);
++        float noise = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
++        if (fade > noise) discard;`);
++  }
++  train.traverse(part => {
++    // The original headlight material also lights the platform.
++    if (part.isSprite) part.material = part.material.clone();
++    if (part.material) part.material.onBeforeCompile = fade;
++  });
++}
++
++export function makeTrain(scene, trackX, sky, trackEnd) {
+   const train = new THREE.Group();
+   train.position.set(trackX, 0, 18);
+   scene.add(train);
+   const metal = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 42, specular: 0x594c50 });
+   const paint = enamel();
+   const finishes = {
+-    glass: glazing(sky, trackX),
++    glass: glazing(sky, train),
+     route: sign('普通　アストラ', '#ffdda0', '#141421'),
+     light: new THREE.MeshBasicMaterial({ color: 0xfff6c7 }),
+     marker: new THREE.MeshBasicMaterial({ color: 0xa72e2d }),
+@@ -391,5 +423,6 @@ export function makeTrain(scene, trackX, sky) {
+   sidePanels(parts, 1, finishes.glass).leaf(0);
+   parts.flush();
+   const doors = createDoorways(scene, train, doorCenters, template);
++  fadeAtTrackEnd(train, trackEnd);
+   return { train, doors };
+ }
