@@ -1,6 +1,6 @@
 # Train website
 
-The [public homepage](https://train.sinkalan.com/) is the [Episode 1 milestone comparison](../series/ep01-m01/index.html). Publish the contents of the selected milestone folder at the site root. Building the Vite project alone produces the standalone game.
+The [public homepage](https://train.sinkalan.com/) opens Astra Bay with seven selectable milestones. [M06 Cinematic Coastline](https://train.sinkalan.com/?m=6) opens at a window seat. [M05 Scenic train journey](https://train.sinkalan.com/?m=5) is also available. The first four milestones retain their existing timeline URLs. The standalone games and timeline are deployed separately.
 
 | Resource | Train site |
 | --- | --- |
@@ -15,7 +15,13 @@ The [public homepage](https://train.sinkalan.com/) is the [Episode 1 milestone c
 
 The [stack template](train-site.yaml) uses CloudFront origin access control. S3 blocks direct public access. The template does not change the main site or DNS. Leave the existing distribution for `sinkalan.com` alone.
 
-## Current release · 14 December 2026 MYT
+## Timeline update · 16 December 2026 MYT
+
+The [homepage patch](astra-bay-timeline.patch) applies to the five public HTML pages of the prior M05 timeline, with index.html SHA-256 `a696e68e03a2b62e9d0d99ed34c9916dd0a46a05755d1547f3a0f799f384787f`. Run `git apply /path/to/astra-bay-timeline.patch` in that staging folder. It adds two thumbnails under assets and updates index.html and m01.html through m04.html. The new index.html SHA-256 is `9fdc18b8c80d02351d697eabacad44ebb8622c739951d678b0d4fbf33a0c8ddf`. The standalone games at assets/ep01-m06/game.html and assets/ep01-m07/game.html must already be present.
+
+The selector uses #window for M06 and #bay for M07. Compare pairs each with its predecessor. The token section retains the existing public M01–M05 data. Keep local usage and milestone exports separate from website files. For each future release, test the homepage, Open game link, selector, reload and comparison as well as the standalone game.
+
+## Earlier release · 14 December 2026 MYT
 
 The live train alias has an issued certificate. Keep both the DNS-only train CNAME to `d2vr16yu6ikrjw.cloudfront.net` and the separate ACM validation CNAME in Cloudflare. Preserve the current `CertificateArn` parameter when updating the stack.
 
