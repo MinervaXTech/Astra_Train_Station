@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Astra Train Station · Milestone replay</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101321;color:#f5f2e9;font:16px/1.55 system-ui,sans-serif}
+main{max-width:1290px;margin:auto;padding:20px 4% 48px}
+header,.actions,nav,.links{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{padding:6px 0 17px;border-bottom:1px solid #36394a}
+.brand{display:flex;align-items:center;gap:12px;font-weight:750;letter-spacing:.045em}
+.mark{background:#ffbb7f;width:34px;height:26px;clip-path:polygon(0 100%,36% 0,64% 0,100% 100%,76% 100%,50% 23%,24% 100%)}
+.small,th,.tag{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase}
+.tag,.accent,a{color:#ffc18a}
+h1{font-size:clamp(31px,4vw,50px);line-height:1.1;letter-spacing:-.045em;margin:26px 0 8px}
+h2{font-size:24px;margin:0 0 12px;letter-spacing:-.025em}
+p{margin:8px 0 15px;color:#bec3d6}
+.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(320px,1fr);gap:24px;margin:24px 0}
+nav{border:1px solid #3b4157;padding:4px;gap:4px;border-radius:10px}
+button{background:none;color:#e5e7ee;border:0;cursor:pointer;border-radius:6px;font:inherit;font-size:14px;font-weight:650;padding:8px 15px}
+button[aria-pressed="true"]{background:#ffbf89;color:#251c24}
+a{font-weight:600;text-underline-offset:4px}
+button:hover,a:hover{filter:brightness(1.2)}
+iframe{width:100%;display:block;aspect-ratio:16/10;border:none;border-radius:12px;background:#1d2435;margin:13px 0}
+.actions a,.links,p,#note,footer{font-size:14px}
+#note{color:#c9cfe3;margin-top:6px}
+.stats{border:1px solid #373e56;border-radius:14px;padding:22px;background:#1b2033;align-self:start}
+.big{font-variant-numeric:tabular-nums;letter-spacing:-.04em;font-weight:680;font-size:clamp(32px,3vw,44px);line-height:1.25;margin:6px 0 10px}
+.bar{display:flex;height:8px;overflow:hidden;border-radius:3px;margin:16px 0}
+.bar i{min-width:2px}
+dl{margin:0}dt,dd{margin:0}dl div{display:flex;justify-content:space-between;margin:7px 0;font-size:14px}
+dd,td{font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:100%}
+hr{border:none;border-top:1px solid #393f57;margin:18px 0}
+section{border-top:1px solid #353a50;padding-top:20px;margin-top:24px}
+.table{overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:right;font-size:14px;white-space:nowrap}
+th,td{padding:10px 12px;border-bottom:1px solid #303549}
+th{color:#aeb6cd}td:first-child,th:first-child{text-align:left;padding-left:0}
+tr:last-child td{border:none}
+.highlight{color:#ffca99}
+details{margin:16px 0}
+summary{cursor:pointer;font-weight:650}
+footer{color:#aab1ca;overflow-wrap:anywhere}
+@media(max-width:840px){.layout{grid-template-columns:1fr}button{padding:7px 11px}main{padding-top:10px}iframe{aspect-ratio:1.25}}
+</style>
+<main>
+  <header><div class="brand"><span class="mark"></span>ASTRA TRAIN STATION</div><div class="tag" id="tag"></div></header>
+  <h1 id="title"></h1>
+  <p id="brief"></p>
+  <div class="layout">
+    <div>
+      <div class="actions">
+        <nav aria-label="Choose game version"><button id="before"></button><button id="after"></button></nav>
+        <a id="open" target="_blank" rel="noopener">Open game ↗</a>
+      </div>
+      <iframe id="game" title="Playable station comparison"></iframe>
+      <b>Click the scene and hold W, A, S or D to move.</b>
+      <div id="note"></div>
+      <p>Switching versions restarts the walk from the same spot.</p>
+      <div class="links"><a href="before-source.zip">Before source ↓</a><a href="after-source.zip">After source ↓</a><a href="usage.csv">Usage CSV ↓</a></div>
+    </div>
+    <aside class="stats">
+      <div class="small accent">Through the final code change</div>
+      <div class="big" id="tokens"></div>
+      <div class="small">Astra tokens</div>
+      <div class="bar" id="bar"></div>
+      <dl id="parts"></dl><hr>
+      <div class="small accent">Elapsed time</div>
+      <div class="big" id="elapsed"></div>
+      <dl id="time"></dl>
+      <p id="cost"></p>
+    </aside>
+  </div>
+  <section>
+    <h2>Time and tokens by checkpoint</h2>
+    <div class="table"><table>
+      <thead><tr><th>Through</th><th>Elapsed</th><th>Turn time</th><th>Cached input</th><th>New input</th><th>Output</th><th>Astra total</th></tr></thead>
+      <tbody id="summary"></tbody>
+    </table></div>
+    <p id="method"></p>
+    <details><summary>Inspect each turn</summary>
+      <div class="table"><table><thead><tr><th>Work</th><th>Start · MYT</th><th>Turn time</th><th>Astra tokens</th><th>Review tokens</th></tr></thead><tbody id="rows"></tbody></table></div>
+    </details>
+  </section>
+  <section>
+    <h2>What we checked</h2>
+    <p id="checks"></p>
+    <footer id="source"></footer>
+    <p><a href="SHA256SUMS">Checksums</a> · <a href="milestone.json">Milestone record</a></p>
+  </section>
+</main>
+<script>
+const data={"name": "ep01-m07", "title": "Astra Bay \u00b7 Japanese railway station", "commit": "c96428ac412050574d51bcac31e630f391ef72a8", "before_commit": "b7e2d9075bc1b1a35e367b5a24ed199d7fe8273d", "before_label": "Cinematic Coastline", "after_label": "Astra Bay", "before_note": "Start on the original platform and walk toward the train.", "after_note": "Walk under the timber canopy and look toward the lighthouse. Press E beside a door to open both the gate and the train.", "brief": "Compare the same walk before and after the Astra Bay station redesign. Usage is partial. The interrupted prototype turn is missing, so the displayed counts and elapsed time begin at the first completed turn.", "checks": "Automated Chrome checks matched the approved nine-position walk and covered nine entrances, 84 seats, moving gates, gangways, mouse look, tunnel transitions and a complete ride. Public files matched staging. Chrome loaded the live game and started a trip. The player requested deployment and a GitHub push. No separate manual gameplay confirmation was recorded.", "account": "Account label unavailable", "timezone": "Asia/Kuala_Lumpur", "start": "2026-12-16T15:20:44+08:00", "end": "2026-12-16T16:09:33.044000+08:00", "last_code_turn": 3, "turns": ["Save the interrupted prototype and pause for redesign", "Design the Astra Bay coastal station concept", "Implement and verify the station in the first-person game"], "code_turn_end_myt": "2026-12-16T16:09:33.044000+08:00", "final_patch_applied_myt": "2026-12-16T16:07:17+08:00", "scope": "Partial development usage for completed turns. Cached input is a subset of input. The clarification is stored separately in milestones/ep01-m07/follow-up.csv. Deployment and packaging are excluded. The M06 project title uses the fresh ep01-m07 release tag to preserve Cinematic Coastline.", "total_tokens": 7780174, "usage_complete": false, "rows": [{"turn": "1", "start_myt": "2026-12-16T15:34:42.617000+08:00", "end_myt": "2026-12-16T15:35:11.709000+08:00", "duration_ms": "29093", "model": "gpt-6.3-astra", "calls": "2", "input": "184617", "cached_input": "183874", "new_input": "743", "output": "643", "total": "185260", "review_calls": "0", "review_tokens": "0"}, {"turn": "2", "start_myt": "2026-12-16T15:36:10.511000+08:00", "end_myt": "2026-12-16T15:37:49.990000+08:00", "duration_ms": "99479", "model": "gpt-6.3-astra", "calls": "4", "input": "386827", "cached_input": "380348", "new_input": "6479", "output": "869", "total": "387696", "review_calls": "0", "review_tokens": "0"}, {"turn": "3", "start_myt": "2026-12-16T15:58:20.495000+08:00", "end_myt": "2026-12-16T16:09:33.044000+08:00", "duration_ms": "672549", "model": "gpt-6.3-astra", "calls": "54", "input": "7188375", "cached_input": "7136647", "new_input": "51728", "output": "18843", "total": "7207218", "review_calls": "10", "review_tokens": "564066"}]};
+const el=id=>document.getElementById(id);
+const num=n=>n.toLocaleString('en-US');
+const duration=ms=>Math.floor(Math.round(ms/1000)/60)+'m '+String(Math.round(ms/1000)%60).padStart(2,'0')+'s';
+const rows=data.rows;
+const sum=(field,n)=>rows.slice(0,n).reduce((s,r)=>s+Number(r[field]),0);
+const elapsed=n=>Date.parse(rows[n-1].end_myt)-Date.parse(rows[0].start_myt);
+const code=data.last_code_turn;
+const stamp=rows[0].start_myt.slice(0,10);
+el('title').textContent=data.title;
+el('brief').textContent=data.brief;
+el('tag').textContent=data.name+'   /   '+stamp;
+el('checks').textContent=data.checks;
+el('source').textContent=rows[0].model+' · '+data.account+' · Git '+data.commit;
+function select(side){
+  for(const name of ['before','after'])el(name).setAttribute('aria-pressed',String(name===side));
+  el('game').src=side+'.html';
+  el('open').href=side+'.html';
+  el('note').textContent=data[side+'_note'];
+}
+for(const side of ['before','after']){
+  el(side).textContent=(side==='before'?'01   ':'02   ')+data[side+'_label'];
+  el(side).onclick=()=>select(side);
+}
+select('after');
+function entry(id,label,value,color){
+  const line=document.createElement('div');
+  const dt=document.createElement('dt'),dd=document.createElement('dd');
+  if(color){const dot=document.createElement('span');dot.className='dot';dot.style.background=color;dt.append(dot)}
+  dt.append(label);dd.textContent=value;line.append(dt,dd);el(id).append(line);
+}
+el('tokens').textContent=num(sum('total',code));
+for(const [label,key,color] of [['Cached input','cached_input','#a4adff'],['New input','new_input','#ffc18a'],['Output','output','#70e4ce']]){
+  const part=document.createElement('i');
+  part.style.flex=sum(key,code);part.style.background=color;el('bar').append(part);
+  entry('parts',label,num(sum(key,code)),color);
+}
+el('elapsed').textContent=duration(elapsed(code));
+entry('time','Time inside turns',duration(sum('duration_ms',code)));
+entry('time','Between turns',duration(elapsed(code)-sum('duration_ms',code)));
+entry('time','Model calls',sum('calls',code));
+el('cost').textContent='Counts include reused context. The session log does not measure your Plus allowance or a dollar cost.';
+function row(id,values,featured=false){
+  const tr=el(id).insertRow();
+  if(featured)tr.className='highlight';
+  for(const v of values)tr.insertCell().textContent=v;
+}
+for(const [name,n] of [['First response',1],['Final code',code],['With follow-up checks',rows.length]]){
+  row('summary',[name,duration(elapsed(n)),duration(sum('duration_ms',n)),...['cached_input','new_input','output','total'].map(k=>num(sum(k,n)))],n===code);
+}
+el('method').textContent='Each row includes all earlier turns. Elapsed time includes pauses. Turn time includes tool runs and approval waits. The '+sum('review_calls')+' automatic reviews used '+num(sum('review_tokens'))+' additional tokens in a separate log and ran within the same time window.';
+rows.forEach((r,i)=>row('rows',[r.turn+' · '+data.turns[i],r.start_myt.slice(11,19),duration(+r.duration_ms),num(+r.total),num(+r.review_tokens)],i+1===code));
+</script>
+</html>
