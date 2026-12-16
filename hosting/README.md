@@ -19,7 +19,19 @@ The [stack template](train-site.yaml) uses CloudFront origin access control. S3 
 
 The [homepage patch](astra-bay-timeline.patch) applies to the five public HTML pages of the prior M05 timeline, with index.html SHA-256 `a696e68e03a2b62e9d0d99ed34c9916dd0a46a05755d1547f3a0f799f384787f`. Run `git apply /path/to/astra-bay-timeline.patch` in that staging folder. It adds two thumbnails under assets and updates index.html and m01.html through m04.html. The new index.html SHA-256 is `9fdc18b8c80d02351d697eabacad44ebb8622c739951d678b0d4fbf33a0c8ddf`. The standalone games at assets/ep01-m06/game.html and assets/ep01-m07/game.html must already be present.
 
-The selector uses #window for M06 and #bay for M07. Compare pairs each with its predecessor. The token section retains the existing public M01–M05 data. Keep local usage and milestone exports separate from website files. For each future release, test the homepage, Open game link, selector, reload and comparison as well as the standalone game.
+The selector uses #window for M06 and #bay for M07. Compare pairs each with its predecessor. For each future release, test the homepage, Open game link, selector, reload, comparison and usage table as well as the standalone game.
+
+## Token usage update · 16 December 2026 MYT
+
+The [M06](https://train.sinkalan.com/?m=6#usage) and [M07](https://train.sinkalan.com/#usage) summaries extend the existing table. M06 includes 6,567,356 development tokens. M07 includes 7,780,174 measured development tokens across three completed turns. Its interrupted prototype turn is missing. M07 elapsed time begins at the first recorded turn. Cached input counts once. Follow-up checks appear separately.
+
+Run the following from this repository after applying the homepage patch above. Use the staged five HTML pages as input. The script reads the V2 local record tags and writes the five updated pages into a separate directory. Only the HTML pages go to the website. Keep raw logs, CSV files and milestone archives local.
+
+```bash
+python3 hosting/add-station-usage.py "../Astra Train Station V2" /tmp/astra-home-usage/prior /tmp/astra-home-usage/site
+```
+
+The updated index.html SHA-256 is `67eda68e084ea896620a475d982d1e1bc7b2592ece424a878efa305d0f4dbee6`.
 
 ## Earlier release · 14 December 2026 MYT
 
