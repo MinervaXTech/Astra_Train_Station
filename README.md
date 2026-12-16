@@ -1,6 +1,8 @@
-# Astra Train Station · Version 2
+# Astra Train Station · Cinematic Coastline
 
-This local first-person version starts from the approved Episode 1 game, tag `ep01-m01`. The camera uses the original character's eye height of 1.54 units. Walking speed is 10 units per second. The M02 preview starts near the end of the platform with a 64° vertical field of view. The procedural sunset stays fixed as you turn.
+[Play M06 from a window seat](https://train.sinkalan.com/assets/ep01-m06/game.html#window) · [Start on the platform](https://train.sinkalan.com/assets/ep01-m06/game.html) · [Offline preview and recording](previews/ep01-m06/)
+
+Press **T** to ride. Click or drag to look around. From the platform, walk with **WASD**, press **E** at a door and use **F** beside a bench to sit or stand. You can walk between all three cars during the trip.
 
 ## Start locally
 
@@ -43,3 +45,9 @@ Reload before each check to reset your position and view. Keep the mouse still f
 - Hold D for a second. You should stop at the right edge. Hold W for six seconds, then S for seven seconds. You should stop at each end without falling.
 
 The camera, input and collision logic live in `src/main.js`. Station geometry is in `src/station.js`, procedural surfaces are in `src/materials.js`, and the sky, water, shoreline and lighting are in `src/coast.js`.
+
+## Game-making series
+
+[Episode 1 · Play the before and after versions](series/ep01-m01/index.html) in your browser, or open that file directly from the project folder. The [series guide](series/README.md) includes recorded time, model usage, source archives and the process for preserving future milestones.
+
+Open the saved comparisons locally for [M05](series/ep01-m05/index.html) and [M06](series/ep01-m06/index.html). The [milestone folders](milestones/) separate development usage from follow-up testing. The early V2 previews use their original numbering. The approved M06 preview is in [previews/ep01-m06](previews/ep01-m06/).
