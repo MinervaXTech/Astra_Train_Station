@@ -1,0 +1,32 @@
+{
+  "name": "ep01-m06",
+  "title": "Cinematic Coastline",
+  "commit": "b7e2d9075bc1b1a35e367b5a24ed199d7fe8273d",
+  "before_commit": "bd468a75d04d205e99d790ce1f999d20f4472b59",
+  "before_label": "M05 · Scenic journey",
+  "after_label": "M06 · Cinematic coastline",
+  "before_note": "Board through an open door, press F by the window and press T to ride along the M05 coast.",
+  "after_note": "Press E to open a door and walk inside. Face the platform-side window by a bench and press F to sit. Press T and watch the light change. Click or drag to look around.",
+  "brief": "Follow the sun from the tunnel onto the open coast. Watch the reflections break around the rocks, the poles and trees pass against distant islands, and the window shadows move across the seats.",
+  "checks": "The player confirmed mouse rotation, the tunnel exit, parallax, ocean reflections and foam, cabin lighting, train motion and walking through all three cars in motion. Automated Chrome checks matched the M05 platform walk and covered all 84 seats, nine entrances, both gangways, both tunnel joins, door locks, exit, repeat rides and reboarding. The game bundle matched the production test.",
+  "account": "Account label unavailable",
+  "timezone": "Asia/Kuala_Lumpur",
+  "start": "2026-12-16T11:33:01.204000+08:00",
+  "end": "2026-12-16T15:01:17.788000+08:00",
+  "last_code_turn": 2,
+  "turns": [
+    "Build the coastline, cabin lighting, motion and window preview",
+    "Fix mouse look and verify browser input",
+    "Confirm mouse rotation and guide the tunnel exit test",
+    "Confirm the exit and guide the parallax test",
+    "Confirm parallax and guide the ocean test",
+    "Confirm the ocean and guide the cabin lighting test",
+    "Confirm cabin lighting and guide the motion test",
+    "Confirm motion and guide the three-car walk"
+  ],
+  "code_turn_end_myt": "2026-12-16T13:58:00.249000+08:00",
+  "final_patch_applied_myt": "2026-12-16T13:56:51.841+08:00",
+  "confirmation_turn_start_myt": "2026-12-16T15:01:53.987+08:00",
+  "scope": "Development covers the coastline implementation and mouse fix. The comparison numbers the two development and six follow-up turns consecutively. Phase exports keep the original numbering. Two deployment turns are separate. The final confirmation and packaging turn is excluded. Cached input counts once. Review totals are separate.",
+  "total_tokens": 6567356
+}

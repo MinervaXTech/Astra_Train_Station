@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Astra Train Station · Milestone replay</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101321;color:#f5f2e9;font:16px/1.55 system-ui,sans-serif}
+main{max-width:1290px;margin:auto;padding:20px 4% 48px}
+header,.actions,nav,.links{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{padding:6px 0 17px;border-bottom:1px solid #36394a}
+.brand{display:flex;align-items:center;gap:12px;font-weight:750;letter-spacing:.045em}
+.mark{background:#ffbb7f;width:34px;height:26px;clip-path:polygon(0 100%,36% 0,64% 0,100% 100%,76% 100%,50% 23%,24% 100%)}
+.small,th,.tag{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase}
+.tag,.accent,a{color:#ffc18a}
+h1{font-size:clamp(31px,4vw,50px);line-height:1.1;letter-spacing:-.045em;margin:26px 0 8px}
+h2{font-size:24px;margin:0 0 12px;letter-spacing:-.025em}
+p{margin:8px 0 15px;color:#bec3d6}
+.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(320px,1fr);gap:24px;margin:24px 0}
+nav{border:1px solid #3b4157;padding:4px;gap:4px;border-radius:10px}
+button{background:none;color:#e5e7ee;border:0;cursor:pointer;border-radius:6px;font:inherit;font-size:14px;font-weight:650;padding:8px 15px}
+button[aria-pressed="true"]{background:#ffbf89;color:#251c24}
+a{font-weight:600;text-underline-offset:4px}
+button:hover,a:hover{filter:brightness(1.2)}
+iframe{width:100%;display:block;aspect-ratio:16/10;border:none;border-radius:12px;background:#1d2435;margin:13px 0}
+.actions a,.links,p,#note,footer{font-size:14px}
+#note{color:#c9cfe3;margin-top:6px}
+.stats{border:1px solid #373e56;border-radius:14px;padding:22px;background:#1b2033;align-self:start}
+.big{font-variant-numeric:tabular-nums;letter-spacing:-.04em;font-weight:680;font-size:clamp(32px,3vw,44px);line-height:1.25;margin:6px 0 10px}
+.bar{display:flex;height:8px;overflow:hidden;border-radius:3px;margin:16px 0}
+.bar i{min-width:2px}
+dl{margin:0}dt,dd{margin:0}dl div{display:flex;justify-content:space-between;margin:7px 0;font-size:14px}
+dd,td{font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:100%}
+hr{border:none;border-top:1px solid #393f57;margin:18px 0}
+section{border-top:1px solid #353a50;padding-top:20px;margin-top:24px}
+.table{overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:right;font-size:14px;white-space:nowrap}
+th,td{padding:10px 12px;border-bottom:1px solid #303549}
+th{color:#aeb6cd}td:first-child,th:first-child{text-align:left;padding-left:0}
+tr:last-child td{border:none}
+.highlight{color:#ffca99}
+details{margin:16px 0}
+summary{cursor:pointer;font-weight:650}
+footer{color:#aab1ca;overflow-wrap:anywhere}
+@media(max-width:840px){.layout{grid-template-columns:1fr}button{padding:7px 11px}main{padding-top:10px}iframe{aspect-ratio:1.25}}
+</style>
+<main>
+  <header><div class="brand"><span class="mark"></span>ASTRA TRAIN STATION</div><div class="tag" id="tag"></div></header>
+  <h1 id="title"></h1>
+  <p id="brief"></p>
+  <div class="layout">
+    <div>
+      <div class="actions">
+        <nav aria-label="Choose game version"><button id="before"></button><button id="after"></button></nav>
+        <a id="open" target="_blank" rel="noopener">Open game ↗</a>
+      </div>
+      <iframe id="game" title="Playable station comparison"></iframe>
+      <b>Click the scene and hold W, A, S or D to move.</b>
+      <div id="note"></div>
+      <p>Switching versions restarts the walk from the same spot.</p>
+      <div class="links"><a href="before-source.zip">Before source ↓</a><a href="after-source.zip">After source ↓</a><a href="usage.csv">Usage CSV ↓</a></div>
+    </div>
+    <aside class="stats">
+      <div class="small accent">Through the final code change</div>
+      <div class="big" id="tokens"></div>
+      <div class="small">Astra tokens</div>
+      <div class="bar" id="bar"></div>
+      <dl id="parts"></dl><hr>
+      <div class="small accent">Elapsed time</div>
+      <div class="big" id="elapsed"></div>
+      <dl id="time"></dl>
+      <p id="cost"></p>
+    </aside>
+  </div>
+  <section>
+    <h2>Time and tokens by checkpoint</h2>
+    <div class="table"><table>
+      <thead><tr><th>Through</th><th>Elapsed</th><th>Turn time</th><th>Cached input</th><th>New input</th><th>Output</th><th>Astra total</th></tr></thead>
+      <tbody id="summary"></tbody>
+    </table></div>
+    <p id="method"></p>
+    <details><summary>Inspect each turn</summary>
+      <div class="table"><table><thead><tr><th>Work</th><th>Start · MYT</th><th>Turn time</th><th>Astra tokens</th><th>Review tokens</th></tr></thead><tbody id="rows"></tbody></table></div>
+    </details>
+  </section>
+  <section>
+    <h2>What we checked</h2>
+    <p id="checks"></p>
+    <footer id="source"></footer>
+    <p><a href="SHA256SUMS">Checksums</a> · <a href="milestone.json">Milestone record</a></p>
+  </section>
+</main>
+<script>
+const data={"name": "ep01-m06", "title": "Cinematic Coastline", "commit": "b7e2d9075bc1b1a35e367b5a24ed199d7fe8273d", "before_commit": "bd468a75d04d205e99d790ce1f999d20f4472b59", "before_label": "M05 \u00b7 Scenic journey", "after_label": "M06 \u00b7 Cinematic coastline", "before_note": "Board through an open door, press F by the window and press T to ride along the M05 coast.", "after_note": "Press E to open a door and walk inside. Face the platform-side window by a bench and press F to sit. Press T and watch the light change. Click or drag to look around.", "brief": "Follow the sun from the tunnel onto the open coast. Watch the reflections break around the rocks, the poles and trees pass against distant islands, and the window shadows move across the seats.", "checks": "The player confirmed mouse rotation, the tunnel exit, parallax, ocean reflections and foam, cabin lighting, train motion and walking through all three cars in motion. Automated Chrome checks matched the M05 platform walk and covered all 84 seats, nine entrances, both gangways, both tunnel joins, door locks, exit, repeat rides and reboarding. The game bundle matched the production test.", "account": "Account label unavailable", "timezone": "Asia/Kuala_Lumpur", "start": "2026-12-16T11:33:01.204000+08:00", "end": "2026-12-16T15:01:17.788000+08:00", "last_code_turn": 2, "turns": ["Build the coastline, cabin lighting, motion and window preview", "Fix mouse look and verify browser input", "Confirm mouse rotation and guide the tunnel exit test", "Confirm the exit and guide the parallax test", "Confirm parallax and guide the ocean test", "Confirm the ocean and guide the cabin lighting test", "Confirm cabin lighting and guide the motion test", "Confirm motion and guide the three-car walk"], "code_turn_end_myt": "2026-12-16T13:58:00.249000+08:00", "final_patch_applied_myt": "2026-12-16T13:56:51.841+08:00", "confirmation_turn_start_myt": "2026-12-16T15:01:53.987+08:00", "scope": "Development covers the coastline implementation and mouse fix. The comparison numbers the two development and six follow-up turns consecutively. Phase exports keep the original numbering. Two deployment turns are separate. The final confirmation and packaging turn is excluded. Cached input counts once. Review totals are separate.", "total_tokens": 6567356, "rows": [{"turn": "1", "start_myt": "2026-12-16T11:33:01.204000+08:00", "end_myt": "2026-12-16T11:49:17.226000+08:00", "duration_ms": "976026", "model": "gpt-6.3-astra", "calls": "56", "input": "4758024", "cached_input": "4649733", "new_input": "108291", "output": "18426", "total": "4776450", "review_calls": "14", "review_tokens": "502245"}, {"turn": "2", "start_myt": "2026-12-16T13:54:53.763000+08:00", "end_myt": "2026-12-16T13:58:00.249000+08:00", "duration_ms": "186488", "model": "gpt-6.3-astra", "calls": "14", "input": "1786483", "cached_input": "1772928", "new_input": "13555", "output": "4423", "total": "1790906", "review_calls": "6", "review_tokens": "355572"}, {"turn": "3", "start_myt": "2026-12-16T14:25:52.645000+08:00", "end_myt": "2026-12-16T14:25:59.893000+08:00", "duration_ms": "7248", "model": "gpt-6.3-astra", "calls": "1", "input": "149967", "cached_input": "149839", "new_input": "128", "output": "106", "total": "150073", "review_calls": "0", "review_tokens": "0"}, {"turn": "4", "start_myt": "2026-12-16T14:29:33.024000+08:00", "end_myt": "2026-12-16T14:29:37.397000+08:00", "duration_ms": "4373", "model": "gpt-6.3-astra", "calls": "1", "input": "150081", "cached_input": "149964", "new_input": "117", "output": "72", "total": "150153", "review_calls": "0", "review_tokens": "0"}, {"turn": "5", "start_myt": "2026-12-16T14:30:33.111000+08:00", "end_myt": "2026-12-16T14:30:38.681000+08:00", "duration_ms": "5570", "model": "gpt-6.3-astra", "calls": "1", "input": "150161", "cached_input": "150078", "new_input": "83", "output": "60", "total": "150221", "review_calls": "0", "review_tokens": "0"}, {"turn": "6", "start_myt": "2026-12-16T14:31:50.931000+08:00", "end_myt": "2026-12-16T14:31:55.920000+08:00", "duration_ms": "4988", "model": "gpt-6.3-astra", "calls": "1", "input": "150229", "cached_input": "150158", "new_input": "71", "output": "61", "total": "150290", "review_calls": "0", "review_tokens": "0"}, {"turn": "7", "start_myt": "2026-12-16T14:32:38.641000+08:00", "end_myt": "2026-12-16T14:32:42.821000+08:00", "duration_ms": "4180", "model": "gpt-6.3-astra", "calls": "1", "input": "150298", "cached_input": "150226", "new_input": "72", "output": "63", "total": "150361", "review_calls": "0", "review_tokens": "0"}, {"turn": "8", "start_myt": "2026-12-16T15:01:06.040000+08:00", "end_myt": "2026-12-16T15:01:17.788000+08:00", "duration_ms": "11748", "model": "gpt-6.3-astra", "calls": "1", "input": "150369", "cached_input": "150295", "new_input": "74", "output": "89", "total": "150458", "review_calls": "0", "review_tokens": "0"}]};
+const el=id=>document.getElementById(id);
+const num=n=>n.toLocaleString('en-US');
+const duration=ms=>Math.floor(Math.round(ms/1000)/60)+'m '+String(Math.round(ms/1000)%60).padStart(2,'0')+'s';
+const rows=data.rows;
+const sum=(field,n)=>rows.slice(0,n).reduce((s,r)=>s+Number(r[field]),0);
+const elapsed=n=>Date.parse(rows[n-1].end_myt)-Date.parse(rows[0].start_myt);
+const code=data.last_code_turn;
+const stamp=rows[0].start_myt.slice(0,10);
+el('title').textContent=data.title;
+el('brief').textContent=data.brief;
+el('tag').textContent=data.name+'   /   '+stamp;
+el('checks').textContent=data.checks;
+el('source').textContent=rows[0].model+' · '+data.account+' · Git '+data.commit;
+function select(side){
+  for(const name of ['before','after'])el(name).setAttribute('aria-pressed',String(name===side));
+  el('game').src=side+'.html';
+  el('open').href=side+'.html';
+  el('note').textContent=data[side+'_note'];
+}
+for(const side of ['before','after']){
+  el(side).textContent=(side==='before'?'01   ':'02   ')+data[side+'_label'];
+  el(side).onclick=()=>select(side);
+}
+select('after');
+function entry(id,label,value,color){
+  const line=document.createElement('div');
+  const dt=document.createElement('dt'),dd=document.createElement('dd');
+  if(color){const dot=document.createElement('span');dot.className='dot';dot.style.background=color;dt.append(dot)}
+  dt.append(label);dd.textContent=value;line.append(dt,dd);el(id).append(line);
+}
+el('tokens').textContent=num(sum('total',code));
+for(const [label,key,color] of [['Cached input','cached_input','#a4adff'],['New input','new_input','#ffc18a'],['Output','output','#70e4ce']]){
+  const part=document.createElement('i');
+  part.style.flex=sum(key,code);part.style.background=color;el('bar').append(part);
+  entry('parts',label,num(sum(key,code)),color);
+}
+el('elapsed').textContent=duration(elapsed(code));
+entry('time','Time inside turns',duration(sum('duration_ms',code)));
+entry('time','Between turns',duration(elapsed(code)-sum('duration_ms',code)));
+entry('time','Model calls',sum('calls',code));
+el('cost').textContent='Counts include reused context. The session log does not measure your Plus allowance or a dollar cost.';
+function row(id,values,featured=false){
+  const tr=el(id).insertRow();
+  if(featured)tr.className='highlight';
+  for(const v of values)tr.insertCell().textContent=v;
+}
+for(const [name,n] of [['First response',1],['Final code',code],['With follow-up checks',rows.length]]){
+  row('summary',[name,duration(elapsed(n)),duration(sum('duration_ms',n)),...['cached_input','new_input','output','total'].map(k=>num(sum(k,n)))],n===code);
+}
+el('method').textContent='Each row includes all earlier turns. Elapsed time includes pauses. Turn time includes tool runs and approval waits. The '+sum('review_calls')+' automatic reviews used '+num(sum('review_tokens'))+' additional tokens in a separate log and ran within the same time window.';
+rows.forEach((r,i)=>row('rows',[r.turn+' · '+data.turns[i],r.start_myt.slice(11,19),duration(+r.duration_ms),num(+r.total),num(+r.review_tokens)],i+1===code));
+</script>
+</html>
