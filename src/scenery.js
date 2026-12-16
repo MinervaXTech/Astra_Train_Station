@@ -159,7 +159,7 @@ export function createSeaside(world, trackX, end, noiseMap) {
 }
 
 // Paint one cutout at startup. Deeper leaves sit below sunlit tips.
-function leafClusters() {
+export function leafClusters() {
   const rand = randomSource(406);
   const map = canvasTexture(256,192,ctx => {
     for (let i=0;i<78;i++) {
@@ -185,9 +185,10 @@ function leafClusters() {
   return new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,alphaTest:.41});
 }
 
-function lighthouse(parent,x,z) {
+export function lighthouse(parent,x,z,scale=1,y=0) {
   const tower = new THREE.Group();
-  tower.position.set(x,0,z);
+  tower.position.set(x,y,z);
+  tower.scale.setScalar(scale);
   parent.add(tower);
   const cream = 0xffe1ba, red = 0xbb4433, iron = 0x382e42;
   function tier(bottom, top, y, h, color) {

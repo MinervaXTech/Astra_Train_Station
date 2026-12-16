@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // A repeatable noise field shared by the cloud layers and the wave normals.
 export function randomSource(seed) {
@@ -84,7 +83,13 @@ const skyColor = `
     float shafts = texture2D(noiseMap,normalize(ray-sun+.00001).zy*.34).r;
     color += bay * vec3(.23,.156,.043)*shafts*exp(-3.8*d);
     color += daylight.z * vec3(.48,.32,.18);
-    float radius = mix(.066,.049,bay);
+    if (bay < .5) {
+      vec3 air = mix(vec3(.98,.844,.704), vec3(.31,.55,.80), smoothstep(.0,.39,h));
+      vec3 vapor = mix(vec3(.82,.82,.82), vec3(1.,.98,.92), edge);
+      color = mix(air,vapor,cover*.61) + vec3(.5,.31,.18)*light*.39;
+      color += vec3(1.,.84,.60)*exp(-18.*d);
+    }
+    float radius = mix(.021,.049,bay);
     return mix(color,vec3(1.,1.,.95),1.-smoothstep(radius-.002,radius+.002,d));
   }`;
 
@@ -131,16 +136,16 @@ const seaColor = `
     if (daylight.y < .5) {
       // Cool, translucent shallows, then sky colour at grazing angles.
       water = mix(vec3(.13,.26,.39),vec3(.29,.47,.60),slope);
-      water += vec3(.12,.025,.11)*smoothstep(4.,22.,dist);
-      water = mix(water,vec3(.69,.46,.59),smoothstep(13.,133.,dist));
-      water = mix(water,vec3(.94,.56,.54),.54*smoothstep(110.,365.,dist));
-      water = mix(water,vec3(.36,.28,.48),.55*shade*step(.0,horizon.x)*smoothstep(.0,.08,ridge));
-      water += vec3(.32,.13,.075)*light + vec3(.20,.16,.105)*glint;
+      water += vec3(.025,.066,.07)*smoothstep(4.,22.,dist);
+      water = mix(water,vec3(.40,.58,.73),smoothstep(13.,133.,dist));
+      water = mix(water,vec3(.88,.82,.70),.54*smoothstep(110.,365.,dist));
+      water = mix(water,vec3(.29,.43,.51),.55*shade*step(.0,horizon.x)*smoothstep(.0,.08,ridge));
+      water += vec3(.29,.21,.16)*light + vec3(.20,.16,.105)*glint;
 
       // A broad apricot reflection with a narrower broken path of gold below the sun.
       float path = exp((facing-1.)*118.);
-      water += vec3(.46,.21,.022)*glow*(.24+slope);
-      water += vec3(.89,.62,.23)*path*(.08+1.2*smoothstep(.48,.75,ripple));
+      water += vec3(.125,.085,.056)*glow*(.24+slope);
+      water += vec3(.89,.62,.23)*path*(.08+1.2*smoothstep(.53,.72,ripple+.046*sin(dot(p,vec2(2.,-3.))+seconds*1.7)));
     } else {
       // Violet troughs and broken metallic highlights. Filter the distant
       // glitter into a steady glow as wavelengths become subpixel.
@@ -267,10 +272,10 @@ function atmosphere(scene, sun, rockMap, skyline) {
   };
 }
 
-export function headland(scene, start, end, radius, height, color, random, profile, skyline) {
+export function headland(scene, start, end, radius, height, color, random, profile, skyline, hazeColor=0xffaea0) {
   const points = [], faces = [], colors = [];
   const ridgeColor = new THREE.Color(color);
-  const haze = ridgeColor.clone().lerp(new THREE.Color(0xffaea0), radius>200 ? .46 : .33);
+  const haze = ridgeColor.clone().lerp(new THREE.Color(hazeColor), radius>200 ? .46 : .33);
   let variation = 0;
   for (let i = 0; i <= 160; i++) {
     const t = i / 160, angle = start + t * (end - start);
@@ -309,120 +314,79 @@ export function headland(scene, start, end, radius, height, color, random, profi
 }
 
 export function createCoast(scene, station) {
-  const sun = new THREE.Vector3(.106, .204, -1).normalize();
+  const sun = new THREE.Vector3(1, .586, -.78).normalize();
   const rockMap = shoals(station, randomSource(402));
   const skyline = new Uint8Array(384);
-  coastalPlants(station, randomSource(248));
+
   const random = randomSource(107);
   const headlands = new THREE.Group();
   station.add(headlands);
-  headland(headlands, -.94, .017, 131, 14, 0xad7990, random);
-  headland(headlands, .37, .84, 193, 15, 0xb77991, random,
-    [0,.07,.16,.39,.35,.5,.66,.85,.97,.96,.72,.51,.39,.21,.13,.05,0], skyline);
-  headland(headlands, 1.16, 1.79, 193, 22, 0x966d90, random,
-    [0,.19,.24,.36,.63,.71,.63,.8,.98,.91,.78,.52,.46,.52,.58,.32,.16,.14,.05,0], skyline);
-  headland(headlands, 2.3, 6.19, 92, 17, 0x806888, random);
+  headland(headlands, -.94, .017, 131, 14, 0xa4b3b5, random);
+  headland(headlands, .11, 1.69, 219, 38, 0x8094a3, random,
+    [0,.07,.16,.39,.35,.5,.66,.85,.97,.96,.72,.51,.39,.21,.13,.05,0], skyline, 0xd6d5ce);
+  headland(headlands, 1.04, 2.69, 193, 25, 0x7e939d, random,
+    [0,.19,.24,.36,.63,.71,.63,.8,.98,.91,.78,.52,.46,.52,.58,.32,.16,.14,.05,0], skyline, 0xd6d5ce);
+  headland(headlands, 2.3, 6.19, 92, 17, 0x87999a, random);
 
   // Overlapping ridges at different distances leave stretches of open horizon.
-  headland(headlands, .58, .96, 128, 6, 0x785c81, random,
-    [0,.1,.19,.24,.57,.91,1,.91,.54,.49,.28,.37,.2,.06,0], skyline);
-  headland(headlands, 1.36, 1.86, 128, 9, 0x5b507a, random,
-    [0,.13,.24,.44,.47,.64,.87,.93,.74,.83,.7,.4,.28,.31,.22,.12,.05,0], skyline);
-  headland(headlands, 2.03, 2.23, 128, 5, 0x796087, random,
-    [0,.11,.22,.35,.74,1,.78,.47,.43,.23,.14,0], skyline);
+  headland(headlands, .32, .92, 128, 12, 0x57787b, random,
+    [0,.1,.19,.24,.57,.91,1,.91,.54,.49,.28,.37,.2,.06,0], skyline, 0xd6d5ce);
+  headland(headlands, 1.36, 1.86, 128, 9, 0x546f78, random,
+    [0,.13,.24,.44,.47,.64,.87,.93,.74,.83,.7,.4,.28,.31,.22,.12,.05,0], skyline, 0xd6d5ce);
+  headland(headlands, 2.03, 2.23, 128, 5, 0x648488, random,
+    [0,.11,.22,.35,.74,1,.78,.47,.43,.23,.14,0], skyline, 0xd6d5ce);
 
+  // Interpolate empty bins between angular samples so the reflection is
+  // continuous where the far mountains cover a wide part of the bay.
+  for (let i=1;i<skyline.length-1;i++) {
+    if (skyline[i]) continue;
+    let end=i;
+    while (end<skyline.length && !skyline[end]) end++;
+    if (end-i<=4 && end<skyline.length) {
+      for(let k=i;k<end;k++) skyline[k]=THREE.MathUtils.lerp(
+        skyline[i-1],skyline[end],(k-i+1)/(end-i+1));
+    }
+    i=end;
+  }
   const sky = atmosphere(scene, sun, rockMap, linearMap(skyline,skyline.length,1));
-  scene.fog = new THREE.FogExp2(0xffb093, .017);
-  scene.add(new THREE.HemisphereLight(0xffe2ff, 0xbfb5f0, 1.25));
-  const sunset = new THREE.DirectionalLight(0xffb566, 6.3);
-  sunset.target.position.set(0, 1, 10);
+  scene.fog = new THREE.FogExp2(0xd8d9d4, .013);
+  const bounce = new THREE.HemisphereLight(0xcbd9ef, 0xe4cfb6, 1.55);
+  scene.add(bounce);
+  const sunset = new THREE.DirectionalLight(0xffddb3, 5.22);
+  sunset.target.position.set(0, 1, 0);
   // Light from the seaward limb of the low sun.
   sunset.position.copy(sunset.target.position).addScaledVector(sun, 80);
-  sunset.position.x += 4.8;
+
   sunset.castShadow = true;
   const shadow = sunset.shadow;
-  Object.assign(shadow.camera, { left: -18, right: 18, bottom: -10, top: 10, near: 10, far: 140 });
+  // Align the long shadow-map axis with the platform projected onto the light plane.
+  shadow.camera.up.set(-sun.y,sun.x,0).normalize();
+  Object.assign(shadow.camera, { left: -35, right: 35, bottom: -9, top: 9, near: 43, far: 117 });
   shadow.camera.updateProjectionMatrix();
-  shadow.mapSize.set(2048, 1024);
-  shadow.bias = -.00009;
-  shadow.normalBias = .015;
-  shadow.radius = 2;
+  shadow.mapSize.set(4096, 1024);
+  shadow.bias = -.000035;
+  shadow.normalBias = .009;
+  shadow.radius = 1.08;
   scene.add(sunset, sunset.target);
-  return { ...sky, headlands };
-}
+  const dayFog=scene.fog.color.clone(), eveningFog=new THREE.Color(0xffb093);
+  let atSea = false;
+  return { ...sky, headlands, setSeaView(coast, tunnelDepth) {
+    sky.setSeaView(coast);
+    const evening=coast ? 1 : THREE.MathUtils.smoothstep(tunnelDepth,0,12);
+    scene.fog.color.lerpColors(dayFog,eveningFog,evening);
+    scene.fog.density=.013+.004*evening;
+    if (atSea === !!coast) return;
+    atSea = !!coast;
+    bounce.color.set(atSea ? 0xffe2ff : 0xcbd9ef);
+    bounce.groundColor.set(atSea ? 0xbfb5f0 : 0xe4cfb6);
+    bounce.intensity = atSea ? 1.25 : 1.55;
+    sunset.color.set(atSea ? 0xffb566 : 0xffddb3);
+    sunset.intensity = atSea ? 6.3 : 5.22;
+    sunset.position.copy(sunset.target.position).addScaledVector(
+      atSea ? new THREE.Vector3(.106,.204,-1).normalize() : sun, 80);
+    if (atSea) sunset.position.x += 4.8;
+  }};
 
-// Low planting outside the railing, plus the shrubs along the track retaining wall.
-function coastalPlants(scene, random) {
-  const flowers = [], shrubs = [];
-  const petals = [0xeb8ab2, 0xb98ada, 0x9583dc, 0xf8b7ce];
-  function bank(x, y, z, radius, flowering) {
-    shrubs.push([x, y, z, radius, 0x3c5237]);
-    if (!flowering) return;
-    for (let i = 0; i < 6; i++) {
-      const angle = random()*6.28, r = random()*.78;
-      const cx = x+Math.sin(angle)*r*radius, cz = z+Math.cos(angle)*r*radius;
-      const cy = y+(.83-r*r*.32)*radius;
-      flowers.push([cx, cy, cz, 1, petals[Math.floor(random()*4)]]);
-    }
-  }
-  for (let z=-24; z<34; z+=1.32) {
-    bank(-9.17,1,z,.54+random()*.49,false);
-    if (z > 2 && z < 34) bank(-10.55,1.55,z,1.5+random()*1.36,false);
-    if (z<12 || (z>19.5 && z<30)) bank(4.02,-.18,z,.35+random()*.33,z>18);
-  }
-  for (let z=13; z<33; z+=.83) {
-    bank(-8.42,1.09,z,.39+random()*.16,true);
-    bank(-8.29,-1.15,z,.34+random()*.26,false);
-  }
-  for (let z=12.6; z<19.6; z+=.54) bank(8.03,-.14,z,.33+random()*.18,z>18);
-  for (const z of [12.26,19.75]) {
-    for (let x=4; x<7.9; x+=.74) bank(x,-.14,z,.36+random()*.19,z>19);
-  }
-  // Reuse complete sprays and flower heads across the planted edges.
-  const leaves = [], florets = [];
-  for (let i = 0; i < 22; i++) {
-    const angle = random()*6.28, height = random();
-    const r = Math.sqrt(1-height*height);
-    const leaf = new THREE.BufferGeometry();
-    leaf.setAttribute('position', new THREE.Float32BufferAttribute([
-      0,0,-.23, -.135,.04,0, 0,-.014,0, .135,.04,0, 0,.11,.23,
-    ], 3));
-    leaf.setIndex([0,1,2, 2,1,4, 0,2,3, 2,4,3]);
-    leaf.computeVertexNormals();
-    leaf.rotateX(-random()*.89).rotateY(angle);
-    leaf.translate(Math.sin(angle)*r, height*.74, Math.cos(angle)*r);
-    leaves.push(leaf);
-  }
-  for (let i = 0; i < 6; i++) {
-    const t = i*2.4, h = i*.25-.35, d = Math.sqrt(1-h*h)*.104;
-    const bud = new THREE.OctahedronGeometry(.099);
-    bud.rotateY(t).translate(d*Math.sin(t), h*.1, d*Math.cos(t));
-    florets.push(bud);
-  }
-  function plant(list, geometry, foliage = false) {
-    const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshLambertMaterial({
-      side: foliage ? THREE.DoubleSide : THREE.FrontSide,
-      emissive: list === flowers ? 0x391428 : 0x0f0c08,
-    }), list.length);
-    const item = new THREE.Object3D();
-    list.forEach(([x,y,z,size,color], i) => {
-      item.position.set(x,y,z);
-      item.scale.setScalar(size);
-      item.rotation.y = random()*6.28;
-      item.updateMatrix();
-      mesh.setMatrixAt(i,item.matrix);
-      mesh.setColorAt(i,new THREE.Color(foliage ? (i%2 ? 0x788932 : 0x617736) : color));
-    });
-    mesh.receiveShadow = true;
-    mesh.castShadow = list !== flowers;
-    scene.add(mesh);
-  }
-  const small = shrubs.filter(([, , , radius]) => radius < 1.5);
-  const tall = shrubs.filter(([, , , radius]) => radius >= 1.5);
-  plant(tall, new THREE.IcosahedronGeometry(1,1).scale(1,.8,1));
-  plant(small, new THREE.IcosahedronGeometry(1,0).scale(1,.73,1));
-  plant(small, mergeGeometries(leaves), true);
-  plant(flowers, mergeGeometries(florets));
 }
 
 function shoals(scene, random) {

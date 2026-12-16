@@ -1,3 +1,5 @@
+import { platformFinish, tactilePath, ballast } from './platform.js';
+import { architecture } from './architecture.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -5,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { makeTrain } from './train.js';
 import { createCoast } from './coast.js';
 import { createSeaside } from './scenery.js';
-import { bulb, canvasTexture, concrete, edge, flare, paving, ridge, steel, wood } from './materials.js';
+import { bulb, canvasTexture, concrete, edge, steel, wood } from './materials.js';
 
 // Sizes are [width, height, depth]. Positions are [x, y, z] at the box center.
 function box(parent, size, position, color, rounding = 0) {
@@ -54,181 +56,11 @@ function batchFittings(parent) {
   }
 }
 
-function stationSign(parent) {
-  const map = canvasTexture(1024, 256, paint => {
-    paint.fillStyle = '#ffedc7';
-    paint.fillRect(0, 0, 1024, 256);
-    paint.fillStyle = '#29263c';
-    paint.textAlign = 'center';
-    paint.font = 'bold 108px "Noto Sans CJK JP", "Yu Gothic", sans-serif';
-    paint.fillText('アストラ駅', 512, 114);
-    paint.font = 'bold 54px sans-serif';
-    paint.fillText('Astra Station', 512, 184);
-    paint.fillStyle = '#c9512e';
-    paint.fillRect(0, 205, 1024, 30);
-    paint.beginPath();
-    paint.arc(512, 220, 21, 0, Math.PI * 2);
-    paint.fillStyle = '#29263c';
-    paint.fill();
-  });
-  map.anisotropy = 4;
-  const panel = box(parent, [.12, .7, 2.64], [-2.28, 2.62, 0], steel);
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(2.56, .64), new THREE.MeshBasicMaterial({ map }));
-  for (const side of [-1, 1]) {
-    const plate = label.clone();
-    plate.rotation.y = side * Math.PI / 2;
-    plate.position.x = side * .061;
-    panel.add(plate);
-    // The hangers meet the two rafters flanking the centre bay.
-    box(parent, [.052, .45, .052], [-2.28, 3.19, side * .975], steel);
-    box(parent, [.15, .045, .14], [-2.28, 2.985, side * .975], edge);
-  }
-}
-
-function tactilePath(scene) {
-  // Flush modules and low raised ribs, with a field of dots at each junction.
-  const tiles = [], ribs = [], dots = [];
-  function tile(x, z, across, stop) {
-    tiles.push([x, .008, z]);
-    if (!stop) {
-      ribs.push([x,.022,z,across]);
-      return;
-    }
-    for (let i = -2; i <= 2; i++) {
-      for (let j = -2; j <= 2; j++) dots.push([x + i*.071, .022, z + j*.071]);
-    }
-  }
-  for (let i = -75; i < 75; i++) {
-    const z = i * .4 + .2;
-    tile(-2.8, z, false, false);
-    tile(2.8, z, false, i === 40);
-  }
-  for (let i = 1; i <= 7; i++) tile(2.8 + i*.4, 16.2, true, i === 7);
-  function instances(list, geometry, material) {
-    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
-    const matrix = new THREE.Matrix4();
-    list.forEach(([x, y, z, across], i) => {
-      matrix.makeRotationY(across ? Math.PI / 2 : 0).setPosition(x, y, z);
-      mesh.setMatrixAt(i, matrix);
-    });
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-  }
-  instances(tiles, new THREE.BoxGeometry(.395, .016, .395), paving);
-  const bars = [-2,-1,0,1,2].map(i => new THREE.BoxGeometry(.034,.013,.354).translate(i*.073,0,0));
-  instances(ribs, mergeGeometries(bars), ridge);
-  instances(dots, new THREE.CylinderGeometry(.021, .027, .013, 8), ridge);
-}
-
 function makeShelter(scene) {
-  const shelter = new THREE.Group();
-  shelter.position.set(5.7, 0, 16);
-  scene.add(shelter);
-  const deck = box(shelter, [4.2, 1.2, 7], [0, -.6, 0], concrete(4.2, 7));
-  const solids = [];
-  // Soft contact under the post bases and seat supplements the long sun shadows.
-  const contact = new THREE.MeshBasicMaterial({
-    transparent: true, depthWrite: false,
-    map: canvasTexture(64, 64, paint => {
-      const shade = paint.createRadialGradient(32,32,0,32,32,32);
-      shade.addColorStop(0, '#28142aca');
-      shade.addColorStop(.4, '#28142a66');
-      shade.addColorStop(1, '#28142a00');
-      paint.fillStyle = shade;
-      paint.fillRect(0,0,64,64);
-    }),
-  });
-  function shade(x, z, w, d) {
-    const patch = new THREE.Mesh(new THREE.PlaneGeometry(w,d), contact);
-    patch.rotation.x = -Math.PI/2;
-    patch.position.set(x,.003,z);
-    shelter.add(patch);
-  }
-  shade(1.49,-1.52,1.2,2.5);
-  const slope = -.105;
-  const roof = new THREE.Group();
-  roof.position.y = 3.32;
-  roof.rotation.z = Math.atan(slope);
-  shelter.add(roof);
-  // Thin folded skin, timber lining, fascia caps and transverse steel rafters.
-  box(roof, [5.2, .042, 7.08], [-.21, 0, 0], edge);
-  row(roof, [5.2, .032, .024], [-.21, .034, -3.5], 21, .35, steel);
-  row(roof, [5.12, .032, .19], [-.21, -.037, -3.4], 35, .2, wood);
-  for (const side of [-1, 1]) {
-    const x = -.21 + side*2.6;
-    box(roof, [.062, .145, 7.14], [x, -.035, 0], steel);
-    box(roof, [.077, .023, 7.16], [x, .04, 0], edge);
-    box(roof, [5.2, .136, .046], [-.21, -.04, side*3.54], steel);
-    box(roof, [5.2, .017, .06], [-.21, .035, side*3.54], edge);
-  }
-  row(roof, [5.13, .125, .084], [-.21, -.114, -2.925], 7, .975, steel);
-  row(roof, [5.13, .016, .138], [-.21, -.18, -2.925], 7, .975, edge);
-  batchFittings(roof);
-
-  for (const x of [-1.55, 1.55]) {
-    const height = roof.position.y + slope * x - .37;
-    box(shelter, [.14, .19, 6.96], [x, height + .095, 0], steel);
-    box(shelter, [.188, .017, 6.97], [x, height + .006, 0], edge);
-    for (const z of [-2.6, 2.6]) {
-      const side = Math.sign(z);
-      const foot = box(shelter, [.36, .34, .36], [x, .17, z], concrete(.36, .34), .016);
-      solids.push(foot);
-      shade(x,z,1,1);
-      box(shelter, [.265, .032, .265], [x, .354, z], steel);
-      box(shelter, [.147, height-.36, .147], [x, (height+.36)/2, z], steel);
-      box(shelter, [.17, .36, .17], [x, height-.15, z], steel);
-      const brace = box(shelter, [.086, .91, .086], [x, height-.3, z-side*.3], steel);
-      brace.rotation.x = -side*Math.PI/4;
-      for (const dy of [.09, .26]) {
-        box(shelter, [.193, .035, .035], [x, height-dy, z], edge);
-      }
-      for (const dx of [-.103, .103]) {
-        box(shelter, [.023, .025, .023], [x+dx, .378, z+.103], edge);
-        box(shelter, [.023, .025, .023], [x+dx, .378, z-.103], edge);
-      }
-    }
-  }
-  // Downhill rain gutter and a return into the back post.
-  box(shelter, [.13, .103, 7.12], [2.26, 2.932, 0], steel);
-  box(shelter, [.66, .068, .068], [1.95, 2.86, 2.6], steel);
-  box(shelter, [.073, 2.91, .073], [1.664, 1.45, 2.6], steel);
-  stationSign(shelter);
-
-  const bench = new THREE.Group();
-  bench.position.set(1.5, 0, -1.52);
-  shelter.add(bench);
-  for (const z of [-.66, .66]) {
-    box(bench, [.48, .043, .085], [0, .025, z], steel);
-    box(bench, [.08, .38, .076], [0, .21, z], steel);
-    box(bench, [.56, .06, .076], [0, .39, z], steel);
-    box(bench, [.055, .52, .076], [.266, .638, z], steel);
-  }
-  for (let i = 0; i < 5; i++) {
-    box(bench, [.102, .046, 1.72], [-.249+i*.11, .441, 0], wood);
-    box(bench, [.046, .079, 1.72], [.21, .52+i*.089, 0], wood);
-  }
-  batchFittings(bench);
-  solids.push(bench);
-
-  // Each light spans two rafters. Its brackets follow the local roof height.
-  for (const x of [-.96, .95]) {
-    const y = roof.position.y + slope*x - .31;
-    for (const side of [-1, 1]) {
-      for (const z of [.975, 1.95]) {
-        box(shelter, [.075, .145, .046], [x, y+.091, z*side], steel);
-      }
-      box(shelter, [.245, .065, 1.33], [x, y, 1.4625*side], edge);
-      for (const dx of [-.053, .053]) {
-        box(shelter, [.056, .048, 1.22], [x+dx, y-.05, 1.4625*side], bulb);
-      }
-      for (let i = -1; i <= 1; i++) flare(shelter, [x,y-.095,1.4625*side+.37*i], .95);
-    }
-  }
-  const warm = new THREE.PointLight(0xffac55, 6.2, 5.3, 1.6);
-  warm.position.set(0, 2.48, 0);
-  shelter.add(warm);
-  batchFittings(shelter);
-  return { deck, solids };
+  // The deck stays at the original junction. Keep the sightline over
+  // the rail open from the benches beneath the new continuous canopy.
+  const deck=box(scene,[4.2,1.2,7],[5.7,-.6,16],concrete(4.2,7));
+  return {deck,solids:[]};
 }
 
 function railings(scene) {
@@ -265,6 +97,9 @@ function makeTunnels(world, scene, trackX, sky) {
   const halfLap = mouth + tunnel + coastEnd;
   const depth = 8*pitch;
   const coast = createSeaside(world, trackX, coastEnd, sky.uniforms.noiseMap);
+  coast.traverse(object => {
+    if (object.material) object.material.toneMapped = false;
+  });
   // Keep the bridge straight beneath the rigid cars. Looking down through
   // either window reveals the passing posts and the edge of the deck.
   const bridge = new THREE.Group();
@@ -379,7 +214,7 @@ function makeTunnels(world, scene, trackX, sky) {
       lining.children[0].position.z = -extension;
       lining.children[1].position.z = extension;
       sky.headlands.visible = !aboard || Math.abs(cameraZ) < mouth+4;
-      sky.setSeaView(scenic ? coast : null);
+      sky.setSeaView(scenic ? coast : null, aboard ? Math.abs(cameraZ)-mouth : 0);
       // Eye adaptation follows the rider, including walks between cars.
       // x = portal distance, y = coast, z = afterglow.
       const face = mouth+extension;
@@ -445,17 +280,8 @@ function overheadLine(bridge, trackX, end) {
 
 function railBed(world, scene, sky) {
   const trackX = -5.05;
-  box(scene, [7, 1.55, railLength], [-7.1, -1.985, 0], concrete(7, railLength));
-  const wall = concrete(106, 3.4);
-  box(scene,[.21,.09,106],[-8.43,1,0],edge);
-  box(scene, [2, 3.4, 106], [-9.45,-.7,0], wall);
-  row(scene,[.022,2.4,.02],[-8.45,-.1,-42],43,2,0x594e53);
-  box(scene,[.023,.022,106],[-8.45,-.05,0],0x594e53);
-  row(scene, [2.6, .14, .3], [trackX, -1.14, -45], 91, 1, 0x38293c);
-  for (const x of [trackX-.76,trackX+.76]) {
-    box(scene, [.11, .18, railLength], [x, -.98, 0], steel);
-    box(scene, [.136, .026, railLength], [x, -.884, 0], edge);
-  }
+  box(scene,[6.4,1.55,railLength],[-6.8,-1.985,0],ballast());
+  row(scene,[2.52,.14,.215],[trackX,-1.14,-39],121,.65,0x635b54);
   for (let z = -48; z <= 48; z+=12) {
     box(scene, [.16, 7.3,.16], [-7.52, 2.39,z], steel);
     for (const h of [5.23,5.8]) box(scene,[4.1,.048,.048],[-5.54,h,z],steel);
@@ -477,27 +303,19 @@ export function createStation(world) {
   const scene = new THREE.Group();
   world.add(scene);
   const sky = createCoast(world, scene);
-  const platform = box(scene, [7.2,1.2,60], [0,-.6,0], concrete(7.2,60));
+  const {material,contact} = platformFinish();
+  const platform = box(scene, [7.2,1.2,60], [0,-.6,0], material);
   // Continue the sea wall beneath the planted edges, outside the walkable surface.
   box(scene,[7.85,2.52,60], [.325,-1.55,0],concrete(7.85,60));
   box(scene,[4.2,2.52,7.94], [6.35,-1.55,16],concrete(4.2,7.94));
-  const joints = new THREE.MeshPhongMaterial({ color: 0x51434b });
-  row(scene, [7.2,.003,.014], [0,0,-28], 29,2,joints);
-  for (const x of [-3.27,-1.8,0,1.8,3.58]) box(scene,[.013,.003,60],[x,0,0],joints);
-  for (const x of [5,6.4]) box(scene,[.013,.003,7],[x,0,16],joints);
-  row(scene, [4.2,.003,.014], [5.7,0,14], 3,2,joints);
-  row(scene, [.32,.014,.975], [-3.43,.005,-29.5],60,1,concrete(.32,1));
+  row(scene,[.32,.014,.985],[-3.43,.005,-29.5],60,1,concrete(.32,1));
   tactilePath(scene);
   railings(scene);
   const { train, doors, route } = railBed(world, scene, sky);
-  for (let z=-28; z<=12; z+=8) {
-    box(scene, [.095,4.13,.095],[3.56,.865,z],steel);
-    box(scene, [1.03,.082,.12],[3.1,2.9,z],steel);
-    box(scene, [.86,.036,.095],[3.04,2.844,z],bulb);
-    flare(scene,[3,2.8,z],.83);
-  }
   batchFittings(scene);
-  return { platform, train, doors, route, shelter: makeShelter(scene) };
+  const shelter=makeShelter(scene);
+  architecture(scene,doors,train,shelter,contact);
+  return { platform, train, doors, route, shelter };
 }
 
 export function createPlayer() {

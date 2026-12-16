@@ -40,30 +40,28 @@ function grain(stretch) {
   return map;
 }
 
-const aggregate = grain(1);
+export const aggregate = grain(1);
 const grainMap = grain(17);
 
 export function concrete(width, length) {
   const map = aggregate.clone();
+  map.anisotropy = 8;
   map.repeat.set(width / 2, length / 2);
-  return new THREE.MeshPhongMaterial({
-    color: 0xb4a7a4, map, bumpMap: map, bumpScale: .026, specular: 0x86686a, shininess: 31,
+  return new THREE.MeshStandardMaterial({
+    color: 0xb7b5ad, map, bumpMap: map, bumpScale: .003, roughness: .84,
   });
 }
 
-export const steel = new THREE.MeshPhongMaterial({
-  color: 0x524e58, specular: 0x9691a3, shininess: 55, map: aggregate,
+export const steel = new THREE.MeshStandardMaterial({
+  color: 0x6b7679, metalness: .31, roughness: .46, map: aggregate,
 });
-export const edge = new THREE.MeshPhongMaterial({
-  color: 0x958987, specular: 0xd3bcb5, shininess: 70, map: aggregate,
+export const edge = new THREE.MeshStandardMaterial({
+  color: 0xaeb4b5, metalness: .4, roughness: .33, map: aggregate,
 });
-export const wood = new THREE.MeshPhongMaterial({
-  color: 0xe79a59, map: grainMap, specular: 0x624132, shininess: 30,
+export const wood = new THREE.MeshStandardMaterial({
+  color: 0xfff9ee, map: grainMap, roughness: .62,
 });
 export const bulb = new THREE.MeshBasicMaterial({ color: 0xfff3bc });
-export const paving = new THREE.MeshPhongMaterial({ color: 0xffb526, map: aggregate });
-export const ridge = new THREE.MeshPhongMaterial({ color: 0xffcb47, map: aggregate });
-
 const halo = canvasTexture(128, 128, paint => {
   const light = paint.createRadialGradient(64, 64, 0, 64, 64, 64);
   light.addColorStop(0, '#fffbd5');

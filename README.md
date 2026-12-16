@@ -1,6 +1,8 @@
-# Astra Train Station · Cinematic Coastline
+# Astra Train Station · Astra Bay
 
-[Play M06 from a window seat](https://train.sinkalan.com/assets/ep01-m06/game.html#window) · [Start on the platform](https://train.sinkalan.com/assets/ep01-m06/game.html) · [Offline preview and recording](previews/ep01-m06/)
+[Play Astra Bay](https://train.sinkalan.com/assets/ep01-m07/game.html#bay) · [View the empty platform](https://train.sinkalan.com/assets/ep01-m07/game.html#platform) · [Start by the window](https://train.sinkalan.com/assets/ep01-m07/game.html#window)
+
+The Astra Bay station redesign keeps its M06 project title. The release uses `ep01-m07` to preserve [M06 Cinematic Coastline](https://train.sinkalan.com/assets/ep01-m06/game.html#window) and its [offline preview](previews/ep01-m06/).
 
 Press **T** to ride. Click or drag to look around. From the platform, walk with **WASD**, press **E** at a door and use **F** beside a bench to sit or stand. You can walk between all three cars during the trip.
 
@@ -27,14 +29,13 @@ Use a desktop browser with WebGL 2 and a keyboard. This copy uses Node.js 22.12 
 
 1. Click the scene. Move the mouse left and right through a full turn. The train and sun should leave the frame and return together. The sun should appear only once per revolution.
 2. Look up and down. Pitch should stop at 80° in either direction without flipping. Press Esc to release the pointer. Click again to resume. If the browser blocks mouse capture, hold the left mouse button and drag to look.
-3. Face along the tracks. W moves forward, S backs up, and A and D strafe. Turn right toward the lamps and press W again. You should move toward the lamps. Looking up or down should keep your feet on the platform.
+3. Face along the tracks. W moves forward, S backs up, and A and D strafe. Turn right toward the water and press W again. You should move toward the railing. Looking up or down should keep your feet on the platform.
 
-## Review the M02 shelter
+## Explore Astra Bay
 
-1. Compare the opening view with the [platform approach](previews/approach.png). On a narrow screen, turn a little to the right to see the whole canopy.
-2. From a reload, keep the mouse still. Walk forward with W for about 1.2 seconds until you reach the right-hand branch of the yellow paving. Strafe right with D into the bay. Look up at the sign brackets and rafters, then turn toward the bench and sea for the [view under the roof](previews/shelter.png).
-3. Walk into the columns and bench head-on and diagonally. Check that you can slide clear, then follow the tactile tiles back to the main platform.
-4. In the browser performance panel, compare frame times looking along the platform and across the water after the initial resolution adjustment. The preview images were captured at 1600 × 900. Slower devices may render at reduced resolution.
+Start at the root URL for the original straight walk. Open a fresh tab with `#bay` for the lighthouse and station clock, `#platform` to watch the train return, or `#window` for a seat in Car 1. The game reads these shortcuts on page load.
+
+Walk beside the tactile paving toward the train. Press E beside an entrance and wait for both the platform gates and train doors to open. Use the yellow side path to reach the open lookout.
 
 ## Test collisions
 

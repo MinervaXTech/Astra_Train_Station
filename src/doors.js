@@ -29,6 +29,7 @@ export function createDoorways(scene, train, carCenters, offsets, template, inte
     glow.rotation.set(-Math.PI/2, 0, Math.PI/2);
     glow.position.set(train.position.x+1.6+1.7, .024, train.position.z+z);
     scene.add(glow);
+    const door = { z, car, open:false, progress:0, place };
     function place(progress) {
       const amount = THREE.MathUtils.smoothstep(progress, 0, 1);
       for (let i = 0; i < 2; i++) {
@@ -39,16 +40,18 @@ export function createDoorways(scene, train, carCenters, offsets, template, inte
           batch.instanceMatrix.needsUpdate = true;
         }
       }
+      door.placeGate?.(amount);
       glow.visible = progress > 0;
       glow.material.opacity = amount;
     }
     place(0);
-    return { z, car, open: false, progress: 0, place };
+    return door;
   });
 
   interior.visible = false;
   return {
     carCenters,
+    gatesMoved: false,
     entrances: doors,
     closeAll() {
       for (const door of doors) door.open = false;
@@ -68,6 +71,7 @@ export function createDoorways(scene, train, carCenters, offsets, template, inte
         const step = (door.open ? 1 : -1) * seconds / 1.15;
         door.progress = THREE.MathUtils.clamp(door.progress+step, 0, 1);
         door.place(door.progress);
+        this.gatesMoved = true;
       }
       // Draw the shared cabin through any open entrance, or from inside
       // even when a passenger has closed all the doors.

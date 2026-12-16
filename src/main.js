@@ -4,7 +4,7 @@ import { cabin } from './carriage.js';
 import { createStation } from './station.js';
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(64, 1, 0.1, 600);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 600);
 camera.position.set(-1.22, 1.54, 28.45); // The original player's eye height.
 camera.rotation.order = 'YXZ'; // Turn around world up before looking up or down.
 
@@ -14,7 +14,11 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true,
 });
 
-// Cache the sunset shadows except while the train moves.
+// Tone-map the lit platform. The ride shaders supply their own display colors.
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.06;
+
+// Refresh static shadows only for movement on the platform tracks.
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -49,6 +53,11 @@ function tuneResolution(seconds) {
 }
 
 const { platform, train, shelter, doors, route } = createStation(scene);
+// The cabin and tunnel use hand-authored display-space illumination.
+// Keep the shader variant constant across both hidden origin changes.
+scene.traverse(object => {
+  if (object.material?.isMeshBasicMaterial) object.material.toneMapped = false;
+});
 
 // Leave room for the player's body on both sides of each boundary.
 const radius = 0.4;
@@ -497,9 +506,19 @@ function frame(time) {
     if (previousCar !== carNumber()) showInput();
   }
 
+  const targetFov = passenger ? 64 : 62;
+  if (camera.fov !== targetFov) {
+    camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 7, seconds);
+    if (Math.abs(camera.fov - targetFov) < .01) camera.fov = targetFov;
+    camera.updateProjectionMatrix();
+  }
   updateSeat(seconds);
   if (passenger && trainState !== 'riding') placePassengerCamera();
   const nextDoor = updateTrain(seconds);
+  if (doors.gatesMoved) {
+    renderer.shadowMap.needsUpdate = true;
+    doors.gatesMoved = false;
+  }
   const canSit = !nextDoor && adjacentSeat();
   seatHint.hidden = !seat && !canSit;
   const action = seat?.seated ? 'Stand' : 'Sit by window';
@@ -533,6 +552,8 @@ function frame(time) {
 // Optional local preview link. Use the normal seat and aisle so F, T and
 // walking work exactly as they do after boarding through the platform doors.
 if (location.hash === '#window') {
+  camera.fov = 64;
+  camera.updateProjectionMatrix();
   passenger = new THREE.Vector3(0, 1.54, centers[0] + cabin.bayCenter - cabin.seatPitch);
   camera.rotation.y = -Math.PI/2 - .082;
   camera.rotation.x = .036;
@@ -540,6 +561,22 @@ if (location.hash === '#window') {
   seatProgress = 1;
   placePassengerCamera();
   showInput();
+}
+
+// View down the platform during the same automated round trip as T.
+if (location.hash === '#platform') {
+  camera.position.set(-1.14,1.54,17.35);
+  camera.rotation.x = -.165;
+  trainState='closing';
+  trip.hidden=false;
+  updateTrain(0);
+  updateTrain(12);
+  showInput();
+}
+
+if (location.hash === '#bay') {
+  camera.rotation.y = -.235;
+  camera.rotation.x = -.038;
 }
 
 renderer.setAnimationLoop(frame);

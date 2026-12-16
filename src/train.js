@@ -43,24 +43,23 @@ function glazing({ skyColor, uniforms }, train) {
         vec3 reflected = sky(ray);
         // Tint the upper glass blue, keeping a thin, warm horizon above the sea.
         float tint = smoothstep(1.58, 2.47, world.y);
-        reflected *= mix(vec3(1., .91, .89), vec3(.42, .6, .94), tint);
+        reflected *= mix(vec3(.85,.9,.92), vec3(.39,.61,.78), tint);
         float shore = -.022 + .003*sin(ray.x*23.) + .004*cos(ray.z*51.);
-        vec3 water = mix(vec3(.21, .2, .36), vec3(.65, .36, .43), exp(-abs(h)*17.));
+        vec3 water = mix(vec3(.21, .2, .36), vec3(.38, .46, .52), exp(-abs(h)*17.));
         reflected = mix(water, reflected, smoothstep(shore-.006, shore+.003, h));
-        reflected += vec3(.35, .17, .04)*exp(-abs(h)*34.);
+        reflected += vec3(.14, .13, .11)*exp(-abs(h)*34.);
         vec3 inside = vec3(.12, .115, .205);
         if (abs(outward.x) > .9) {
-          // Project the reflection onto the existing line of platform lamps.
-          vec3 post = world + ray * ((3.56-world.x) / max(.06, ray.x));
-          float width = .055 + min(.06, fwidth(post.z)*.4);
-          if (post.z >= -28.1 && post.z < 20. && ray.x > .1) {
-            float z = min(12., floor(post.z/8.)*8.+4.);
-            float shade = smoothstep(.0, width, abs(post.z-z));
-            reflected *= mix(.47, 1., max(shade, smoothstep(2.9, 3., post.y)));
-            // The short luminous arm runs back towards the platform.
-            float t = clamp((post.z-z)*ray.z / max(.001, ray.z*ray.z), 0., 1./ray.x);
-            vec2 arm = post.yz-ray.yz*t-vec2(2.85, z);
-            reflected += vec3(.86, .68, .39)*(1.-smoothstep(.02, .105, length(arm)));
+          // Intersect the reflected ray with the station canopy and stanchions.
+          vec3 post = world + ray * ((1.28-world.x) / max(.06, ray.x));
+          if (abs(post.z) < 29. && ray.x > .1) {
+            float dz = abs(mod(post.z+2.,6.)-3.);
+            reflected *= mix(.36,1.,smoothstep(.09,.15,dz));
+            vec3 roof = world + ray*((3.82-world.y)/max(.01,ray.y));
+            if (ray.y > .01 && roof.x < 3.45 && abs(roof.z)<30.) {
+              reflected *= .28 + .1*cos(roof.z*6.28);
+              reflected += vec3(.7,.7,.64)*(1.-smoothstep(.05,.12,abs(roof.x+.78)));
+            }
           }
           vec3 p = world + view * (.36 / max(.12, incidence));
           // Interior lights and straps ride with the car, reflections stay in world space.
@@ -78,6 +77,12 @@ function glazing({ skyColor, uniforms }, train) {
           inside += vec3(.083, .093, .19)*smoothstep(1.4, 2.5, world.y);
           inside *= .51+.49*smoothstep(.035, .056, pillar);
           inside *= .45+.55*smoothstep(1.35, 1.39, world.y+view.y*.44);
+        }
+        // The near windscreen catches the sky above the overhead gantry.
+        if (outward.z > .9) {
+          float cable = abs(ray.y-.19+ray.x*.35);
+          reflected *= 1.-.53*(1.-smoothstep(.0007,.004,cable));
+          reflected += vec3(.13,.09,.04)*smoothstep(1.62,2.2,world.y);
         }
         vec3 color = mix(inside, reflected, .49+.4*grazing);
         color += vec3(.5, .32, .12)*exp(-9.*distance(ray, sun));
