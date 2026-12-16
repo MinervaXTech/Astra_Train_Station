@@ -1,6 +1,6 @@
 # Train website
 
-The [public homepage](https://train.sinkalan.com/) opens Astra Bay with seven selectable milestones. [M06 Cinematic Coastline](https://train.sinkalan.com/?m=6) opens at a window seat. [M05 Scenic train journey](https://train.sinkalan.com/?m=5) is also available. The first four milestones retain their existing timeline URLs. The standalone games and timeline are deployed separately.
+The [public homepage](https://train.sinkalan.com/) opens M08 with eight selectable milestones. [M07 Astra Bay Station](https://train.sinkalan.com/?m=7), [M06 Cinematic Coastline](https://train.sinkalan.com/?m=6) and [M05 Scenic train journey](https://train.sinkalan.com/?m=5) retain their games. The first four milestones retain their timeline URLs.
 
 | Resource | Train site |
 | --- | --- |
@@ -14,6 +14,18 @@ The [public homepage](https://train.sinkalan.com/) opens Astra Bay with seven se
 | Certificate | AWS Certificate Manager in `us-east-1`, requested separately |
 
 The [stack template](train-site.yaml) uses CloudFront origin access control. S3 blocks direct public access. The template does not change the main site or DNS. Leave the existing distribution for `sinkalan.com` alone.
+
+## M08 · Station materials · 16 December 2026 MYT
+
+The [standalone game](https://train.sinkalan.com/assets/ep01-m08/game.html#bay) uses the bundle from V2 tag `ep01-m08` at `886ce60b78629c28c865185d111c4f396d0ef585`. Its local comparison tag is `ep01-m08-record`. The [usage table](https://train.sinkalan.com/#usage) counts 3,193,392 development tokens over 9m 56s. Compare uses the matched entrance images from the M08 preview.
+
+Build the tagged game with `npm run build` in V2. Use the M07 token update below as the input directory. Supply an empty output directory for [the staging script](m08-release.py).
+
+```bash
+python3 hosting/m08-release.py "../Astra Train Station V2" /tmp/astra-usage-full/site /tmp/astra-release-m08/site
+```
+
+The public release includes five timeline pages, two comparison images, the game shell and one JS bundle. The index.html SHA-256 is `dedf55cbae91fa5a85deb5d24ddd1368c604417bf72dbbc6edd671f975ac21cf`. Videos, archives, records and source files remain local.
 
 ## Timeline update · 16 December 2026 MYT
 
