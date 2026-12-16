@@ -1,35 +1,15 @@
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { gateGlass } from './glass.js';
 import { createBay } from './bay.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { aggregate, canvasTexture, wood } from './materials.js';
+import { cedar, enamel, castStone } from './surfaces.js';
+import { aggregate, canvasTexture } from './materials.js';
 import { stationSigns, posters } from './signs.js';
 import { randomSource } from './coast.js';
 
 const ivory=0xeee7d7, frame=0x858984, dark=0x303941, teal=0x157e80;
 const red=0xc3392f, iron=0x555955, black=0x171d22, silver=0xc5c6be;
-
-// Local UVs on the steel uprights run from the base plate to the
-// rafter. Small scratches and tide marks accumulate near the bottom.
-function columnMap() {
-  const random=randomSource(242);
-  return canvasTexture(128,1024,ctx=>{
-    for(let i=0;i<8;i++) ctx.drawImage(aggregate.image,0,128*i,128,128);
-    const dirt=ctx.createLinearGradient(0,0,0,1024);
-    dirt.addColorStop(0,'#2620166a');
-    dirt.addColorStop(.19,'#30291900');
-    dirt.addColorStop(.83,'#30291900');
-    dirt.addColorStop(1,'#422b1669');
-    ctx.fillStyle=dirt;
-    ctx.fillRect(0,0,128,1024);
-    for(let i=0;i<360;i++) {
-      const x=random()*128, y=1024-random()**3*1024;
-      ctx.fillStyle=i%2 ? '#50392680' : '#efe7d799';
-      ctx.fillRect(x,y,.6+random()*2,random()*5);
-    }
-    ctx.fillStyle='#fff5dc6b';
-    for(const x of [0,126])ctx.fillRect(x,0,2,1024);
-  });
-}
 
 function finishes() {
   // A small, prefiltered reflection source for coated metal, rails and glass.
@@ -49,13 +29,18 @@ function finishes() {
   const finish=(roughness,metalness,extra={})=>new THREE.MeshStandardMaterial({
     roughness,metalness,envMap,envMapIntensity:.55,...extra,
   });
+  const post=enamel(), timber=cedar();
+  post.envMap=timber.envMap=envMap;
+  post.envMapIntensity=.76;
+  timber.envMapIntensity=.39;
   return {
+    stone:castStone(),
     paint:finish(.54,.09,{map:aggregate}),
-    enamel:finish(.54,.16,{map:columnMap()}),
-    cedar:wood,
-    alloy:finish(.29,.73),
+    enamel:post, cedar:timber,
+    alloy:finish(.26,.74,{envMapIntensity:1.24}),
     rubber:finish(.9,.01),
-    glass:finish(.12,.45,{transparent:true,depthWrite:false,opacity:.39,envMapIntensity:1.15}),
+    glass:gateGlass(),
+    skylight:finish(.12,.45,{transparent:true,depthWrite:false,opacity:.39,envMapIntensity:1.15}),
     lamp:new THREE.MeshBasicMaterial({toneMapped:false}),
   };
 }
@@ -67,6 +52,19 @@ function builder(scene,finish) {
   const solid=new THREE.BoxGeometry();
   const sheet=new THREE.PlaneGeometry();
   const round=new RoundedBoxGeometry(1,1,1,1,.09);
+  // A 4 mm eased edge, independent of the slat length.
+  const slat=new RoundedBoxGeometry(.09,.05,2.45,1,.004).scale(1/.09,20,1/2.45);
+  // Unit washer and hex head share a batch. Omit the hidden end caps.
+  function fitting(radius,height,y,sides,shade) {
+    const geo=new THREE.CylinderGeometry(radius,radius,height,sides).translate(0,y,0);
+    geo.setIndex(Array.from(geo.index.array.slice(0,sides*9)));
+    const rgb=new Float32Array(geo.attributes.position.count*3).fill(shade);
+    geo.setAttribute('color',new THREE.BufferAttribute(rgb,3));
+    return geo;
+  }
+  const hardware=mergeGeometries([fitting(.74,.13,.055,8,.39),fitting(.5,.48,.36,6,1)]);
+  const zinc=finish.alloy.clone();
+  zinc.vertexColors=true;
   const pipe=new THREE.CylinderGeometry(.5,.5,1,10);
   const part=new THREE.Object3D();
   const up=new THREE.Vector3(0,1,0);
@@ -81,7 +79,7 @@ function builder(scene,finish) {
     part.position.set(x,y,z);
     part.scale.set(w,h,d);
     part.rotation.set(0,0,angle);
-    add(rounded ? round : solid,mat,color,motion);
+    add(mat===finish.cedar && y<1 ? slat : rounded ? round : solid,mat,color,motion);
   }
   function line(a,b,w,d,color,mat=finish.paint,cylinder=false) {
     const delta=new THREE.Vector3().subVectors(b,a);
@@ -89,6 +87,12 @@ function builder(scene,finish) {
     part.scale.set(w,delta.length(),d);
     part.quaternion.setFromUnitVectors(up,delta.normalize());
     add(cylinder ? pipe : solid,mat,color);
+  }
+  function bolt(x,y,z,axis,size=.04) {
+    part.quaternion.setFromUnitVectors(up,axis);
+    part.position.set(x,y,z);
+    part.scale.setScalar(size);
+    add(hardware,zinc,0xb5ac9c);
   }
   function face(x,y,z,w,h,material,angle=0,pitch=0) {
     part.position.set(x,y,z);
@@ -99,7 +103,8 @@ function builder(scene,finish) {
   function flush() {
     for(const [mat,batches] of groups) for(const [geometry,items] of batches) {
       const mesh=new THREE.InstancedMesh(geometry,mat,items.length);
-      mesh.castShadow=mesh.receiveShadow=!mat.transparent && !mat.isMeshBasicMaterial;
+      mesh.receiveShadow=!mat.transparent && !mat.isMeshBasicMaterial;
+      mesh.castShadow=mesh.receiveShadow && mat!==zinc;
       const rgb=new THREE.Color();
       items.forEach(({matrix,color,motion},i)=>{
         mesh.setColorAt(i,rgb.set(color));
@@ -109,16 +114,16 @@ function builder(scene,finish) {
       scene.add(mesh);
     }
   }
-  return {box,face,line,flush,...finish};
+  return {box,face,line,bolt,flush,...finish};
 }
 
 const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
 const halfTurn=Math.PI/2;
 const columnX=1.28;
-const seaGreen=0x92b2a1, trim=0x537b74;
+const seaGreen=0x98b59b, trim=0x608373;
 
 function canopy(b,signs,solid) {
-  const {box,face,line,alloy,lamp,cedar,glass}=b;
+  const {box,face,line,alloy,lamp,cedar}=b;
   // Both wings shed rain into a gutter directly over the posts.
   const height=x=>3.63+Math.abs(x-columnX)*.106;
   const anchor=(x,z,offset=0)=>vec(x,height(x)+offset,z);
@@ -129,11 +134,16 @@ function canopy(b,signs,solid) {
     const n=Math.ceil(span/.17);
     for(let i=0;i<n;i++){
       const x=a+(i+.5)*span/n;
-      box(x,height(x)-.027,0,span/n-.005,.05,60,
-        [0xe1ad81,0xdaaa83,0xd9a57e,0xe9b888][Math.floor(random()*4)],cedar,angle);
+      // Stagger the end joints of adjacent ceiling planks.
+      const shift=random()*4;
+      for(let start=-30-shift;start<30;start+=4) {
+        const low=Math.max(-30,start), high=Math.min(30,start+4);
+        const tint=[0xd4a581,0xc99470,0xbb8867,0xe2b48b,0xd8a477][Math.floor(random()*5)];
+        box(x,height(x)-.027,(low+high)/2,span/n-.006,.05,high-low-.006,tint,cedar,angle);
+      }
     }
   }
-  box(-1.775,height(-1.775),0,.698,.024,60,0xb7d5df,glass,-.106);
+  box(-1.775,height(-1.775),0,.698,.024,60,0xb7d5df,b.skylight,-.106);
   for(const x of [-3.61,-2.12,-1.43,columnX,3.67]){
     box(x,height(x)-.025,0,.092,.258,60,trim);
     box(x,height(x)-.151,0,.14,.022,60,seaGreen);
@@ -143,11 +153,31 @@ function canopy(b,signs,solid) {
     const z=bay===0 ? -28.45 : bay===9 ? 26.23 : -29+bay*6;
     const x=columnX;
     solid(x,z,.53,.53);
-    box(x,.16,z,.53,.32,.53,0xa0998b,b.enamel);
-    box(x,.025,z,.55,.05,.55,0x625d53);
+    box(x,.16,z,.53,.32,.53,0xfff9f4,b.stone);
+    box(x,.018,z,.537,.036,.537,0x716959,b.stone);
     box(x,.337,z,.461,.04,.461,iron,alloy);
-    box(x,1.84,z,.324,3,.324,seaGreen,b.enamel);
-    for(const h of [.397,.54,2.36,2.405]) box(x,h,z,.348,.02,.348,trim);
+    box(x,1.84,z,.324,3,.324,0xffffff,b.enamel);
+    // Welded corner angles and a bolted splice just above the baseplate.
+    for(const h of [.38,.59,2.36,2.405]) box(x,h,z,.35,.019,.35,trim);
+    box(x,.485,z,.336,.183,.336,0x779383);
+    for(const s of [-1,1]) for(const d of [-1,1]){
+      box(x+s*.158,1.48,z+d*.158,.021,1.75,.021,0xc0caab);
+      box(x+s*.144,1.48,z+d*.163,.007,1.75,.004,trim);
+      b.bolt(x+s*.194,.357,z+d*.194,vec(0,1,0),.042);
+      for(const y of [.432,.538]) {
+        b.bolt(x+s*.112,y,z+d*.168,vec(0,0,d),.026);
+        b.bolt(x+s*.168,y,z+d*.112,vec(s,0,0),.026);
+      }
+    }
+    // Service cover on the landward face, recessed gasket and screws.
+    box(x,1.035,z+.163,.148,.251,.008,0x3e534b);
+    box(x,1.035,z+.17,.14,.242,.009,0x92ad95);
+    for(let j=0;j<4;j++){
+      box(x,1.061-.014*j,z+.176,.076,.006,.003,0x40564b);
+      box(x,1.065-.014*j,z+.178,.079,.006,.005,0x9bb5a2);
+    }
+    for(const h of [.936,1.134]) for(const dx of [-.052,.052])
+      b.bolt(x+dx,h,z+.175,vec(0,0,1),.014);
     for(const side of [-1,1]) {
       const edge=side<0 ? -3.61 : 3.67;
       line(anchor(x,z,-.19),anchor(edge,z,-.19),.26,.166,trim);
@@ -160,10 +190,10 @@ function canopy(b,signs,solid) {
         line(knee[i],knee[i+1],.268-i*.045,.238,seaGreen);
       }
       for(const d of [-1,1]){
-        box(x+side*.192,.383,z+d*.19,.044,.056,.044,silver,alloy);
-        box(x+.085*side,2.746,z+d*.139,.25,.57,.049,trim,undefined,-side*.38);
-        for(let i=0;i<3;i++)
-          box(x+side*(.066+i*.066),2.60+i*.14,z+d*.17,.042,.042,.021,silver,alloy);
+        box(x+.149*side,2.764,z+d*.155,.232,.616,.038,0x8da58e,undefined,-side*.38);
+        for(let i=0;i<4;i++) for(const offset of [-.059,.059])
+          b.bolt(x+side*(.076+i*.055+offset*.77),2.555+i*.136-offset*.31,
+            z+d*.174,vec(0,0,d),.037);
       }
     }
     line(vec(x+.191,.17,z),vec(x+.191,3.65,z),.067,.067,trim,alloy,true);
@@ -195,15 +225,25 @@ function bench(b,x,z) {
   const {box,alloy,cedar}=b;
   for(const dz of [-.88,.88]) {
     box(x,.044,z+dz,.58,.078,.073,dark);
+    for(const dx of [-.238,.238]) b.bolt(x+dx,.083,z+dz,vec(0,1,0),.023);
     box(x,.22,z+dz,.1,.36,.073,iron);
     box(x,.398,z+dz,.61,.073,.073,trim);
+    for(const d of [-1,1]) {
+      b.line(vec(x,.203,z+dz),vec(x+d*.208,.386,z+dz),.048,.059,iron);
+    }
     box(x+.269,.625,z+dz,.064,.56,.069,trim,alloy,-.155);
     box(x-.124,.52,z+dz,.038,.196,.04,iron);
     box(x+.012,.625,z+dz,.41,.043,.057,dark,alloy,0,null,true);
   }
+  const slats=[0xc78b5d,0xd39b68,0xba8059,0xcd9060,0xc78751];
   for(let i=0;i<5;i++) {
-    box(x-.244+i*.102,.463,z,.094,.05,2.45,0xeaa366,cedar);
-    box(x+.166+i*.014,.549+i*.09,z,.05,.08,2.45,0xe1a06b,cedar,-.155);
+    const sx=x-.244+i*.102, bx=x+.166+i*.014, by=.549+i*.09;
+    box(sx,.463,z,.094,.05,2.45,slats[i],cedar);
+    box(bx,by,z,.05,.08,2.45,slats[4-i],cedar,-.155);
+    for(const dz of [-.88,.88]){
+      b.bolt(sx,.488,z+dz,vec(0,1,0),.012);
+      b.bolt(bx-.025,by+.004,z+dz,vec(-1,0,0),.012);
+    }
   }
 }
 
@@ -291,9 +331,14 @@ function platformGates(b,signs,doors,train,contact) {
     };
     const start=z+1.43, end=entrances[index+1] ? entrances[index+1].z-1.43 : 18;
     const len=end-start, mid=(start+end)/2;
+    for(const s of [-1,1]) for(const y of [.244,.833,1.063])
+      b.bolt(x+.055,y,z+s*1.327,vec(1,0,0),.021);
     box(x,.112,mid,.086,.113,len,ivory);
     box(x,1,mid,.092,.22,len,ivory);
-    box(x,1.116,mid,.098,.03,len,iron,alloy);
+    box(x,1.116,mid,.098,.03,len,0x89908c,alloy);
+    box(x+.048,1.129,mid,.009,.008,len,0xffeed4,alloy);
+    box(x,.892,mid,.082,.024,len,black,rubber);
+    box(x,.169,mid,.082,.017,len,iron,alloy);
     box(x,.983,mid,.098,.076,len,teal);
     box(x,.918,mid,.099,.012,len,teal);
     box(x,.53,mid,.025,.74,len,0x7eabba,glass);
@@ -315,7 +360,11 @@ function platformGates(b,signs,doors,train,contact) {
     box(-3.50,.48,z+.13,.012,.16,.256,teal);
     box(-3.491,.73,z+.13,.009,.14,.036,0x8cffce,lamp);
     box(-3.55,.48,z+1.13,.03,.702,1.74,0x92b7c7,glass);
-    for(const h of [.12,.84]) box(-3.55,h,z+1.13,.09,.084,1.74,silver,alloy);
+    for(const h of [.12,.84]) {
+      box(-3.55,h,z+1.13,.09,.084,1.74,silver,alloy);
+      box(-3.506,h+.038,z+1.13,.008,.009,1.74,ivory,alloy);
+      box(-3.55,h-.044,z+1.13,.08,.009,1.74,iron);
+    }
   }
   box(-3.025,.002,0,.044,.004,60,iron,rubber);
   for(let z=-29.96;z<30;z+=.1) box(-3.025,.005,z,.04,.004,.014,black,rubber);
@@ -326,12 +375,12 @@ export function architecture(scene,doors,train,shelter,contact) {
   const {box,face,alloy}=b;
   const signs=stationSigns();
   const poster=posters();
-  function solid(x,z,w,d) {
+  function solid(x,z,w,d,grounded=true) {
     const bounds=new THREE.Mesh(new THREE.BoxGeometry(w,1,d));
     bounds.position.set(x,.5,z);
     bounds.updateMatrixWorld();
     shelter.solids.push(bounds);
-    contact(x,z,w,d);
+    if(grounded) contact(x,z,w,d);
   }
   canopy(b,signs,solid);
   for(const z of [-18.5,5.5]) hanging(b,-1.02,2.82,z,2.73,.68,signs.departures);
@@ -341,7 +390,8 @@ export function architecture(scene,doors,train,shelter,contact) {
   }
   for(const z of [-25.96,-13.95,4.02,21.98]) {
     bench(b,2.21,z);
-    solid(2.21,z,.61,2.47);
+    solid(2.21,z,.61,2.47,false);
+    for(const dz of [-.88,.88]) contact(2.21,z+dz,.58,.08);
   }
   caseDisplay(b,1.34,-7.86,poster);
   solid(1.34,-7.86,.29,1.89);
@@ -358,4 +408,5 @@ export function architecture(scene,doors,train,shelter,contact) {
   }
   createBay(scene,b,solid);
   b.flush();
+  return b.glass;
 }

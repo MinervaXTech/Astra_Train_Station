@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { paving } from './surfaces.js';
 import { randomSource } from './coast.js';
 import { canvasTexture, aggregate } from './materials.js';
 
@@ -7,31 +8,6 @@ import { canvasTexture, aggregate } from './materials.js';
 // ambient visibility. BoxGeometry maps the top face from near to far in V.
 export function platformFinish() {
   const random = randomSource(349);
-  const map = canvasTexture(1024,1024,ctx => {
-    ctx.drawImage(aggregate.image,0,0,1024,1024);
-    for (let i=0; i<8; i++) {
-      for (let j=0; j<6; j++) {
-        const x=i*128, y=j*1024/6, h=1024/6;
-        ctx.fillStyle = 'rgba(63,54,44,' + (.06+random()*.10) + ')';
-        ctx.fillRect(x,y,128,h);
-        for (let k=0; k<6; k++) {
-          ctx.strokeStyle='rgba(43,40,36,' + (k ? .035 : .54) + ')';
-          ctx.lineWidth=k===0 ? 1.45 : 1;
-          ctx.strokeRect(x+k,y+k,128-2*k,h-2*k);
-        }
-        ctx.fillStyle='#fff8eb65';
-        ctx.fillRect(x+1,y+1,126,1);
-        ctx.fillRect(x+1,y+1,1,h-2);
-        for (let k=0; k<100; k++) {
-          ctx.fillStyle=k%5 ? '#493e3230':'#e5e0ce5e';
-          ctx.fillRect(x+random()*128,y+random()*h,(random()+.4)*1.6,1.3);
-        }
-      }
-    }
-  });
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(2,60/3.6);
-  map.anisotropy = 8;
   const aoMap = canvasTexture(256,2048,ctx => {
     ctx.scale(256/7.2,2048/60);
     ctx.translate(3.6,30);
@@ -41,11 +17,16 @@ export function platformFinish() {
     }
     ctx.fillStyle=sky;
     ctx.fillRect(-3.6,-30,7.2,60);
+    // Break up the repeating detail tile with per-slab ambient variation.
+    for(let row=0;row<100;row++) for(let col=0;col<16;col++){
+      ctx.fillStyle='rgba(42,35,29,'+random()*.21+')';
+      ctx.fillRect(-3.6+col*.45,-30+.6*row,.45,.6);
+    }
   });
   aoMap.colorSpace = THREE.NoColorSpace;
   const ctx = aoMap.image.getContext('2d');
   function contact(x,z,w,d) {
-    for (const [blur,opacity] of [[.8,.9],[.32,.94],[.12,.94]]) {
+    for (const [blur,opacity] of [[.78,.65],[.31,.83],[.104,.95]]) {
       ctx.shadowBlur = blur*34;
       ctx.shadowColor = 'rgba(0,0,0,'+opacity+')';
       ctx.fillStyle = 'rgba(0,0,0,.42)';
@@ -53,10 +34,21 @@ export function platformFinish() {
     }
     aoMap.needsUpdate = true;
   }
-  const material = new THREE.MeshStandardMaterial({
-    color:0xd1c8b9, map, aoMap, bumpMap:map, bumpScale:.004,
-    roughness:.94, roughnessMap:map,
-  });
+  const material = paving();
+  material.aoMap = aoMap;
+  // Carry accumulated dirt into direct light at the foot of each fixture.
+  const surfaceShader=material.onBeforeCompile;
+  material.onBeforeCompile=shader=>{
+    surfaceShader(shader);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float occlusion=texture2D(aoMap,vAoMapUv).r;
+      diffuseColor.rgb *= mix(.39,1.,smoothstep(.12,.67,occlusion));
+      // A second, much larger scale of staining is independent of the seams.
+      float wash=texture2D(map,vAoMapUv*vec2(.72,4.73)).g;
+      diffuseColor.rgb *= .84+.31*wash;
+    `);
+  };
   return { material, contact };
 }
 

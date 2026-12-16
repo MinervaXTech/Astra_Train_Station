@@ -1,3 +1,4 @@
+import { reflectPlatform } from './glass.js';
 import * as THREE from 'three';
 import { setupSound } from './sound.js';
 import { cabin } from './carriage.js';
@@ -52,12 +53,14 @@ function tuneResolution(seconds) {
   }
 }
 
-const { platform, train, shelter, doors, route } = createStation(scene);
+const { platform, train, shelter, doors, route, glass } = createStation(scene);
 // The cabin and tunnel use hand-authored display-space illumination.
 // Keep the shader variant constant across both hidden origin changes.
 scene.traverse(object => {
   if (object.material?.isMeshBasicMaterial) object.material.toneMapped = false;
 });
+
+reflectPlatform(renderer,scene,glass,train);
 
 // Leave room for the player's body on both sides of each boundary.
 const radius = 0.4;
@@ -577,6 +580,21 @@ if (location.hash === '#platform') {
 if (location.hash === '#bay') {
   camera.rotation.y = -.235;
   camera.rotation.x = -.038;
+}
+
+// Material inspection views use the normal walking camera and train clock.
+if (location.hash === '#pillar') {
+  camera.position.set(.07,1.54,27.33);
+  camera.rotation.set(-.395,-.67,0,'YXZ');
+}
+if (location.hash === '#arrival') {
+  camera.position.set(-1.7,1.54,20.4);
+  camera.rotation.set(-.066,.286,0,'YXZ');
+  trainState='closing';
+  trip.hidden=false;
+  updateTrain(0);
+  updateTrain(travelDuration-4);
+  showInput();
 }
 
 renderer.setAnimationLoop(frame);

@@ -1,3 +1,4 @@
+import { hydrangeas } from './hydrangea.js';
 import * as THREE from 'three';
 import { randomSource } from './coast.js';
 import { lighthouse, leafClusters } from './scenery.js';
@@ -6,23 +7,19 @@ import { lighthouse, leafClusters } from './scenery.js';
 // leave the scene together when the player passes into the next stretch.
 export function createBay(scene,b,solid) {
   const {box,alloy}=b;
-  const random=randomSource(906);
-  const foliage=[],flowers=[],rocks=[];
+  // M07 hillside seed after the original six planters.
+  const random=randomSource(3292300834);
+  const foliage=[],rocks=[];
   const planter=(x,z)=>{
     solid(x,z,.66,.68);
     box(x,.057,z,.602,.114,.61,0x68625b);
-    box(x,.27,z,.66,.402,.68,0xbeb5a2);
+    box(x,.27,z,.66,.402,.68,0xfff9ef,b.stone);
     box(x,.463,z,.69,.04,.704,0xd2cbbe);
-    box(x,.476,z,.60,.015,.616,0x524430);
-    for(let i=0;i<10;i++){
-      const a=i*2.4, r=.32*Math.sqrt(i/10);
-      const px=x+Math.sin(a)*r, pz=z+Math.cos(a)*r;
-      const h=.94-.38*r+random()*.21;
-      foliage.push([px,h-.22,pz,.40,0x677e45]);
-      flowers.push([px,h,pz,.13+random()*.05,i%2?0xa499e3:0x7da2ef]);
-    }
+    box(x,.482,z,.60,.015,.616,0x33261a);
   };
-  for(const z of [-24.27,-12.24,5.72,20.27,23.70,26.82]) planter(2.21,z);
+  const planters=[-24.27,-12.24,5.72,20.27,23.70,26.82];
+  for(const z of planters) planter(2.21,z);
+  hydrangeas(scene,b,planters);
 
   // Terraced houses, deep eaves, wooden window grids and slate ridge caps.
   box(-18.65,-.62,0,20,4.62,105,0x908d81);
@@ -123,10 +120,4 @@ export function createBay(scene,b,solid) {
   }
   for(const rot of [0,Math.PI/2,Math.PI/4])
     instances(foliage,new THREE.PlaneGeometry(1.94,1.46).rotateX(.23).rotateY(rot),leaves,false);
-  const petals=[];
-  for(const [x,y,z,r,color] of flowers) for(let i=0;i<24;i++){
-    const a=i*2.4, h=i/24, d=Math.sqrt(1-h*h)*r;
-    petals.push([x+d*Math.cos(a),y+r*h,z+d*Math.sin(a),.043,color]);
-  }
-  instances(petals,new THREE.IcosahedronGeometry(1,0),new THREE.MeshLambertMaterial({emissive:0x231c33}),true);
 }
