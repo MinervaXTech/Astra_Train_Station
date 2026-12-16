@@ -23,15 +23,15 @@ The selector uses #window for M06 and #bay for M07. Compare pairs each with its 
 
 ## Token usage update · 16 December 2026 MYT
 
-The [M06](https://train.sinkalan.com/?m=6#usage) and [M07](https://train.sinkalan.com/#usage) summaries extend the existing table. M06 includes 6,567,356 development tokens. M07 includes 7,780,174 measured development tokens across three completed turns. Its interrupted prototype turn is missing. M07 elapsed time begins at the first recorded turn. Cached input counts once. Follow-up checks appear separately.
+The [M06](https://train.sinkalan.com/?m=6#usage) and [M07](https://train.sinkalan.com/#usage) summaries extend the existing table. M06 includes 6,567,356 development tokens. M07 includes 9,856,025 recorded development tokens. The original tagged export covers three completed turns with 7,780,174 tokens. A separate [prototype counter summary](../series/m07-prototype.csv) adds 2,075,851 tokens from the interrupted first turn. All 32 unique response counts were checked against the running input, cached input, output and total counters. Duration uses the start and interruption events. Elapsed time runs from 15:20:39.863 through 16:09:33.044 MYT. Cached input counts once. Follow-up checks appear separately.
 
 Run the following from this repository after applying the homepage patch above. Use the staged five HTML pages as input. The script reads the V2 local record tags and writes the five updated pages into a separate directory. Only the HTML pages go to the website. Keep raw logs, CSV files and milestone archives local.
 
 ```bash
-python3 hosting/add-station-usage.py "../Astra Train Station V2" /tmp/astra-home-usage/prior /tmp/astra-home-usage/site
+python3 hosting/add-station-usage.py "../Astra Train Station V2" /tmp/astra-home-usage/prior /tmp/astra-usage-full/site
 ```
 
-The updated index.html SHA-256 is `67eda68e084ea896620a475d982d1e1bc7b2592ece424a878efa305d0f4dbee6`.
+The updated index.html SHA-256 is `5d22a0cf246462a139aa1edcd13b50e044bce527ab8ba3ec8c6bf01ebf031ad3`.
 
 ## Earlier release · 14 December 2026 MYT
 

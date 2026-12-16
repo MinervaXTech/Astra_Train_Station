@@ -81,27 +81,40 @@ def usage(n):
     tokens = sum(int(row["total"]) for row in rows)
     if tokens != meta["total_tokens"] or rows[-1]["end_myt"] != meta["code_turn_end_myt"]:
         raise ValueError("Token count or final development cutoff differs from the record")
+    labels = tasks[n]
+    note = ""
+    # The tagged export is for completed turns only. Reconcile it before
+    # adding the separately measured, earlier prototype exactly once.
+    if n == 7:
+        with (Path(__file__).resolve().parents[1] / "series/m07-prototype.csv").open() as f:
+            prototype, = csv.DictReader(f)
+        if (meta.get("usage_complete") is not False or
+                datetime.fromisoformat(prototype["end_myt"]) >= datetime.fromisoformat(rows[0]["start_myt"])):
+            raise ValueError("Prototype may overlap the recorded development turns")
+        rows = [prototype, *rows]
+        labels = ["First station prototype (interrupted)", *labels]
+        validate(rows, labels)
+        recovered = int(prototype["total"])
+        note = (f"    <p>The first prototype used {recovered:,} recorded tokens across "
+                f'{int(prototype["calls"])} calls before it was interrupted. '
+                f"The three completed turns used {tokens:,} tokens.</p>\n")
+        tokens += recovered
     start = datetime.fromisoformat(rows[0]["start_myt"])
     end = datetime.fromisoformat(rows[-1]["end_myt"])
     span = elapsed((end - start).total_seconds())
     active = elapsed(sum(int(r["duration_ms"]) for r in rows) / 1000)
     calls = sum(int(row["calls"]) for row in rows)
-    partial = not meta.get("usage_complete", True)
-    badge = '<small class="partial">Partial</small>' if partial else ''
-    note = ('    <p><strong>Partial count.</strong> The first prototype session was interrupted. '
-            'Its token count is unavailable. Elapsed time starts with the first recorded turn.</p>\n'
-            if partial else '')
     title = f"{key.upper()} · {titles[n]}"
-    summary = f'''        <tr><th scope="row"><button id="usage-{key}" aria-expanded="false" aria-controls="record-{key}"><span aria-hidden="true"></span>Milestone {n}{badge}</button></th><td>{tokens:,}</td><td>{span}</td></tr>'''
+    summary = f'''        <tr><th scope="row"><button id="usage-{key}" aria-expanded="false" aria-controls="record-{key}"><span aria-hidden="true"></span>Milestone {n}</button></th><td>{tokens:,}</td><td>{span}</td></tr>'''
     details = f'''  <section class="record" id="record-{key}" aria-labelledby="record-title-{key}" hidden>
     <h3 id="record-title-{key}">{title}</h3>
 {note}    <p>Development totals count cached input once. Follow-up checks, automatic reviews, deployment and packaging are excluded.</p>
     <p>Elapsed time {span} · Active time {active} · {calls} model calls</p>
-{table(title + " development tokens", rows, tasks[n], True)}
+{table(title + " development tokens", rows, labels, True)}
     <h4>Follow-up checks</h4>
 {table(title + " follow-up tokens", follow, checks[n], False)}
   </section>'''
-    print(title, f"{tokens:,}", span, active, calls, "partial" if partial else "complete")
+    print(title, f"{tokens:,}", span, active, calls)
     return summary, details
 
 
@@ -116,10 +129,4 @@ for page in ["m01.html", "m02.html", "m03.html", "m04.html", "index.html"]:
     pos = html.index('  </section>\n  <noscript>')
     html = html[:pos] + '\n'.join(details) + '\n' + html[pos:]
     html = html.replace('Token usage · Milestones 1–5', 'Token usage · Milestones 1–7')
-    html = html.replace('</style>', '''.usage-summary .partial { color: var(--muted); font-weight: 500 }
-@media (max-width:510px) {
-  .usage-summary button { flex-wrap: wrap; row-gap: 0 }
-  .usage-summary .partial { width: 100%; padding-left: 1.5em }
-}
-</style>''')
     (args.output / page).write_text(html)
