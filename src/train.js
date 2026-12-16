@@ -1,3 +1,4 @@
+import { cabinLighting } from './sunlight.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -350,32 +351,40 @@ function roof({box, bar}, car) {
 
 // Shade the train inside each portal. The shared limit moves beyond the
 // entire route for a rider so the cabin stays visible through the join.
-function clipAtTunnelEnds(train, limit) {
+function clipAtTunnelEnds(train, limit, sky, centers, interior) {
   function clip(shader) {
     shader.uniforms.trackEnd = limit;
     shader.vertexShader = shader.vertexShader.replace('void main() {', `
-      varying float railZ;
+      varying vec3 railPoint;
       void main() {
         vec4 localPoint = vec4(position, 1.);
         #ifdef USE_INSTANCING
           localPoint = instanceMatrix * localPoint;
         #endif
-        railZ = (modelMatrix * localPoint).z;`);
+        railPoint = (modelMatrix * localPoint).xyz;`);
     shader.fragmentShader = shader.fragmentShader.replace('void main() {', `
       uniform float trackEnd;
-      varying float railZ;
+      varying vec3 railPoint;
       void main() {
-        float darkness = smoothstep(trackEnd - 13., trackEnd - 2., abs(railZ));
+        float darkness = smoothstep(trackEnd - 13., trackEnd - 2., abs(railPoint.z));
         if (darkness >= 1.) discard;`);
     // Apply before atmospheric fog, including on glass and lamp halos.
     shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `
       gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.082, .078, .133), darkness);
       #include <fog_fragment>`);
   }
+  function lightInterior(shader) {
+    clip(shader);
+    cabinLighting(shader, train, sky, centers);
+  }
   train.traverse(part => {
     // The original headlight material also lights the platform.
     if (part.isSprite) part.material = part.material.clone();
     if (part.material) part.material.onBeforeCompile = clip;
+  });
+  // Includes the material shared by the moving and fixed door linings.
+  interior.traverse(part => {
+    if (part.material) part.material.onBeforeCompile = lightInterior;
   });
 }
 
@@ -440,6 +449,6 @@ export function makeTrain(scene, trackX, sky, limit) {
   const interior = makeInteriors(centers, doorOffsets, lining);
   train.add(interior);
   const doors = createDoorways(scene, train, centers, doorOffsets, template, interior);
-  clipAtTunnelEnds(train, limit);
+  clipAtTunnelEnds(train, limit, sky, centers, interior);
   return { train, doors };
 }

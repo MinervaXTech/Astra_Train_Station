@@ -42,14 +42,20 @@ function weatherMap() {
 
 const skyColor = `
   uniform mat3 landscape;
+  uniform vec3 daylight;
   vec3 sky(vec3 ray) {
     float h = max(0., ray.y);
     float d = distance(ray, sun);
     float light = exp(-3.3*d);
+    float bay = daylight.y;
     vec3 color = mix(vec3(1.,.64,.54),vec3(.98,.48,.53),smoothstep(.0,.18,h));
     color = mix(color,vec3(.184,.286,.644),smoothstep(.15,.54,h));
     color = mix(color,vec3(.095,.18,.44),smoothstep(.55,1.,h));
     color += light * vec3(.36,.28,.035);
+    vec3 dusk = mix(vec3(1.,.67,.39),vec3(1.,.415,.39),smoothstep(.0,.17,h));
+    dusk = mix(dusk,vec3(.22,.34,.68),smoothstep(.13,.42,h));
+    dusk = mix(dusk,vec3(.045,.12,.37),smoothstep(.4,.84,h));
+    color = mix(color,dusk+light*vec3(.42,.39,.15),bay);
 
     // Project the view direction onto horizontal cloud layers, with a bright lower rim.
     vec2 uv = (landscape * vec3(ray.xz,0.)).xy / (h+.105);
@@ -61,17 +67,31 @@ const skyColor = `
     vec3 clouds = mix(vec3(1.,.58,.52),vec3(.34,.30,.56),smoothstep(.04,.62,h));
     clouds += light*vec3(.55,.29,.04);
     clouds = mix(clouds,vec3(1.,.73,.48), clamp((bank-rim-.06)*3.3,0.,1.));
-    color = mix(color,clouds,cover*.89);
+    // Scalloped cloud undersides catch light well past the shadow line.
+    vec3 shadow = mix(vec3(.92,.38,.40),vec3(.22,.16,.43),smoothstep(.05,.52,h));
+    float edge = 1.-smoothstep(.51,.71,bank-.4*(rim-.5));
+    vec3 silver = mix(vec3(1.,.47,.32),vec3(1.,.94,.58),light);
+    vec3 bankColor = mix(shadow,silver,edge) + vec3(.72,.33,.12)*light;
+    color = mix(color,mix(clouds,bankColor,bay),cover*.89);
     float haze = texture2D(noiseMap,uv*vec2(.16,.49)).r;
     color += vec3(.24,.13,.07)*smoothstep(.6,.93,haze)*smoothstep(.01,.1,h);
     color = mix(color,vec3(1.,.81,.39),.76*exp(-7.*d));
     color += vec3(.23,.22,.12)*exp(-10.*d);
-    return mix(color,vec3(1.,1.,.86),1.-smoothstep(.064,.068,d));
+    float halo = exp(-11.*d);
+    float streak = exp(-abs(ray.y-sun.y)*172.-d*3.9);
+    color += bay * vec3(1.,.63,.24) * (.33*halo+.27*streak);
+    // Soft forward scattering fans out through the gaps between clouds.
+    float shafts = texture2D(noiseMap,normalize(ray-sun+.00001).zy*.34).r;
+    color += bay * vec3(.23,.156,.043)*shafts*exp(-3.8*d);
+    color += daylight.z * vec3(.48,.32,.18);
+    float radius = mix(.066,.049,bay);
+    return mix(color,vec3(1.,1.,.95),1.-smoothstep(radius-.002,radius+.002,d));
   }`;
 
 // Sample waves and foam in the same coordinates as the rocks on each section.
 const seaColor = `
   uniform mat3 landscape;
+  uniform vec3 daylight;
   uniform sampler2D skyline;
   uniform float seconds;
   uniform sampler2D rockMap;
@@ -98,11 +118,6 @@ const seaColor = `
     float light = smoothstep(.54,.76,ripple);
     float glint = smoothstep(.65,.76,ripple);
 
-    // Cool, translucent shallows, then sky colour at grazing angles.
-    vec3 water = mix(vec3(.13,.26,.39),vec3(.29,.47,.60),slope);
-    water += vec3(.12,.025,.11)*smoothstep(4.,22.,dist);
-    water = mix(water,vec3(.69,.46,.59),smoothstep(13.,133.,dist));
-    water = mix(water,vec3(.94,.56,.54),.54*smoothstep(110.,365.,dist));
     // Sample the island profiles in the reflected direction. Ripple slope
     // breaks the silhouettes into bands without a second render pass.
     vec2 horizon = normalize((landscape * vec3(cameraPosition.xz + bearing*155.,1.)).xy);
@@ -110,14 +125,43 @@ const seaColor = `
     float ridge = texture2D(skyline,vec2(u,.5)).r;
     float elevation = -ray.y + .13*(ripple-.5);
     float shade = smoothstep(.0,.04,ridge*.15+.024-elevation);
-    water = mix(water,vec3(.36,.28,.48),.55*shade*step(.0,horizon.x)*smoothstep(.0,.08,ridge));
-    water += vec3(.32,.13,.075)*light + vec3(.20,.16,.105)*glint;
-
-    // A broad apricot reflection with a narrower broken path of gold below the sun.
     float glow = pow(facing,6.);
-    float path = exp((facing-1.)*118.);
-    water += vec3(.46,.21,.022)*glow*(.24+slope);
-    water += vec3(.89,.62,.23)*path*(.08+1.2*smoothstep(.48,.75,ripple));
+    vec3 water;
+    float roll = 0.;
+    if (daylight.y < .5) {
+      // Cool, translucent shallows, then sky colour at grazing angles.
+      water = mix(vec3(.13,.26,.39),vec3(.29,.47,.60),slope);
+      water += vec3(.12,.025,.11)*smoothstep(4.,22.,dist);
+      water = mix(water,vec3(.69,.46,.59),smoothstep(13.,133.,dist));
+      water = mix(water,vec3(.94,.56,.54),.54*smoothstep(110.,365.,dist));
+      water = mix(water,vec3(.36,.28,.48),.55*shade*step(.0,horizon.x)*smoothstep(.0,.08,ridge));
+      water += vec3(.32,.13,.075)*light + vec3(.20,.16,.105)*glint;
+
+      // A broad apricot reflection with a narrower broken path of gold below the sun.
+      float path = exp((facing-1.)*118.);
+      water += vec3(.46,.21,.022)*glow*(.24+slope);
+      water += vec3(.89,.62,.23)*path*(.08+1.2*smoothstep(.48,.75,ripple));
+    } else {
+      // Violet troughs and broken metallic highlights. Filter the distant
+      // glitter into a steady glow as wavelengths become subpixel.
+      roll = sin(dot(p,vec2(1.12,.31)) + seconds*1.23 + swell*3.);
+      float wave = clamp(.12+.77*slope+.11*roll,0.,1.);
+      water = mix(vec3(.05,.14,.31),vec3(.16,.59,.71),wave);
+      water = mix(water,vec3(.25,.21,.48)+vec3(.42,.25,.24)*wave,smoothstep(6.,37.,dist));
+      water = mix(water,vec3(.98,.48,.42),smoothstep(34.,190.,dist)*.83);
+      water += vec3(.55,.30,.19)*glint;
+      water = mix(water,vec3(.32,.19,.39),.56*shade*step(0.,horizon.x)*smoothstep(.0,.08,ridge));
+      float gold = exp((facing-1.)*45.);
+      float flare = exp((facing-1.)*230.);
+      float sparkle = smoothstep(.52,.67,ripple+.045*roll);
+      float shine = mix(sparkle, .45, smoothstep(47.,150.,dist));
+      water += vec3(.87,.31,.06)*glow*(.17+.65*wave);
+      water += vec3(.92,.53,.13)*gold*(.13+.8*shine);
+      water += vec3(1.,.86,.62)*flare*(.14+1.65*shine);
+      float fleck = smoothstep(.66,.8,ripple+.08*roll);
+      water += vec3(1.,.92,.67)*fleck*(.2+1.4*gold);
+    }
+    water += daylight.z*vec3(.49,.34,.2);
 
     // A baked distance field follows the existing shoals.
     vec2 uv = (p-shoalBounds.xy)/shoalBounds.zw;
@@ -125,6 +169,10 @@ const seaColor = `
     float rim = shoal + .36*(crest-.5) + .25*(detail-.5) + .38*(world.y+2.65);
     water *= 1.-.47*smoothstep(.44,.83,shoal);
     water += vec3(.66,.61,.55)*(1.-smoothstep(.008,.101,abs(rim-.57)))*(.37+.63*slope);
+    float surf = rim + .087*roll + .07*sin(seconds*2.+shoal*14.);
+    float wash = smoothstep(.16,.6,surf)*(1.-smoothstep(.69,.94,surf));
+    vec3 foam = mix(vec3(.53,.84,.95),vec3(1.,.96,.8),glow);
+    water += smoothstep(.01,.19,shoal)*daylight.y*foam*(.46*wash + .48*(1.-smoothstep(.0,.066,abs(surf-.34))));
     return water;
   }`;
 
@@ -141,17 +189,22 @@ function seaSurface() {
 }
 
 const displaceSea = `
-  vec2 p = world.xz;
+  // The grid follows the eye, but wave phases stay anchored to the rocks.
+  world.xz += cameraPosition.xz;
+  vec2 p = (landscape * vec3(world.xz,1.)).xy;
   float wave = .077*sin(p.x*.92 + p.y*.33 + seconds*1.08)
              + .042*sin(p.x*.51 - p.y*1.13 + seconds*1.35);
-  world.y += wave * (1. - smoothstep(29.,72.,length(p)));
+  world.y += wave * (1. - smoothstep(29.,72.,length(position.xy)));
 `;
 
 // These shaders specify the sunset palette directly in display space.
 function atmosphere(scene, sun, rockMap, skyline) {
   const seconds = { value: 0 };
   const landscape = { value: new THREE.Matrix3() };
-  const uniforms = { landscape, sun: { value: sun.clone() }, noiseMap: { value: weatherMap() } };
+  const uniforms = {
+    landscape, daylight: { value: new THREE.Vector3() },
+    sun: { value: sun.clone() }, noiseMap: { value: weatherMap() },
+  };
   const stationBounds = new THREE.Vector4(0,-32,48,64);
   const water = {
     ...uniforms, seconds, rockMap: { value: rockMap },
@@ -166,6 +219,7 @@ function atmosphere(scene, sun, rockMap, skyline) {
       vertexShader: `
         varying vec3 world;
         uniform float seconds;
+        uniform mat3 landscape;
         void main(){
           world = (modelMatrix * vec4(position,1.)).xyz;
           ${sky ? 'world += cameraPosition;' : displaceSea}
@@ -192,7 +246,7 @@ function atmosphere(scene, sun, rockMap, skyline) {
     surface.renderOrder = sky ? 3 : 2;
     scene.add(surface);
   }
-  const seaSun = new THREE.Vector3(1, .204, 0).normalize();
+  const seaSun = new THREE.Vector3(1, .183, -.085).normalize();
   return {
     skyColor, uniforms,
     setSeaView(coast) {
@@ -216,7 +270,7 @@ function atmosphere(scene, sun, rockMap, skyline) {
 export function headland(scene, start, end, radius, height, color, random, profile, skyline) {
   const points = [], faces = [], colors = [];
   const ridgeColor = new THREE.Color(color);
-  const haze = ridgeColor.clone().lerp(new THREE.Color(0xffaea0), .33);
+  const haze = ridgeColor.clone().lerp(new THREE.Color(0xffaea0), radius>200 ? .46 : .33);
   let variation = 0;
   for (let i = 0; i <= 160; i++) {
     const t = i / 160, angle = start + t * (end - start);
@@ -235,6 +289,8 @@ export function headland(scene, start, end, radius, height, color, random, profi
         skyline[bin] = Math.max(skyline[bin], level);
       }
       const top = ridgeColor.clone().lerp(haze,1-Math.min(1,ridge*1.8));
+      // Pale sunward flanks separate the overlapping folds at a distance.
+      if (radius > 200) top.lerp(haze, .18*(1+Math.sin(t*23+variation*9)));
       colors.push(...haze.toArray(),...top.toArray());
     } else {
       ridge = Math.sin(Math.PI*t) * (.65 + .18*Math.sin(17*t) + .1*Math.cos(35*t) + variation);
