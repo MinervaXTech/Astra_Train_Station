@@ -120,6 +120,15 @@ function adjacentSeat() {
   };
 }
 
+// Briefly bring the controls back on interaction during a seated ride.
+let controlsUntil = 0;
+function revealControls() {
+  controlsUntil = performance.now() + 1200;
+}
+window.addEventListener('keydown', revealControls);
+window.addEventListener('pointerdown', revealControls);
+document.addEventListener('pointerlockchange', revealControls);
+
 const canvas = renderer.domElement;
 const input = document.querySelector('#input');
 setupSound(canvas, document.querySelector('#sound'));
@@ -144,12 +153,16 @@ function movementKey(event) {
 
 const pitchLimit = THREE.MathUtils.degToRad(80);
 const sensitivity = 0.002;
-let dragOnly = !canvas.requestPointerLock;
+let freeLook = false;
+let press = null;
+let dragged = false;
+let lastX = 0, lastY = 0;
 
 function showInput() {
   const hint = document.pointerLockElement === canvas
     ? 'WASD to walk · Esc to release'
-    : dragOnly ? 'Drag to look · WASD to walk' : 'Click to look · WASD to walk';
+    : freeLook ? 'Move to look · Esc to release · WASD to walk'
+    : 'Click or drag to look · WASD to walk';
   const walk = seat ? hint.replace('WASD to walk', 'Seated') : held.size ? [...held].join(' + ') : hint;
   const action = passenger ? ' · Car ' + carNumber() + (trainState === 'parked' ? ' · T to ride' : '')
     : trainState === 'parked' ? ' · T to depart' : '';
@@ -162,27 +175,68 @@ function clearInput() {
   showInput();
 }
 
-canvas.addEventListener('click', async () => {
+function releaseLook() {
+  freeLook = false;
+  press = null;
+  dragged = false;
+  clearInput();
+}
+
+canvas.addEventListener('mousedown', event => {
+  if (event.button !== 0 || document.pointerLockElement === canvas) return;
+  press = { x: event.clientX, y: event.clientY };
+  lastX = press.x;
+  lastY = press.y;
+  dragged = false;
+});
+document.addEventListener('mouseup', event => {
+  if (event.button === 0) press = null;
+});
+
+canvas.addEventListener('click', async event => {
   canvas.focus();
-  if (dragOnly || document.pointerLockElement === canvas) return;
+  // A drag must end on release, without unexpectedly capturing the cursor.
+  if (dragged || document.pointerLockElement === canvas) return;
+  if (freeLook) {
+    releaseLook();
+    return;
+  }
+  // Start tracking immediately. A blocked or missing pointer lock still
+  // leaves click-to-look working inside the preview, even on the first click.
+  lastX = event.clientX;
+  lastY = event.clientY;
+  freeLook = true;
+  showInput();
   try {
-    await canvas.requestPointerLock();
+    await canvas.requestPointerLock?.();
   } catch {
-    // Embedded browsers may block pointer lock. Keep drag-to-look available.
-    dragOnly = true;
-    showInput();
+    // Keep tracking the visible pointer until another click or Escape.
   }
 });
-document.addEventListener('pointerlockchange', clearInput);
-window.addEventListener('blur', clearInput);
+document.addEventListener('pointerlockchange', releaseLook);
+window.addEventListener('blur', releaseLook);
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && freeLook) releaseLook();
+});
 document.addEventListener('mousemove', event => {
   const locked = document.pointerLockElement === canvas;
-  const dragging = event.target === canvas && (event.buttons & 1);
-  if (!locked && !dragging) return;
+  const dragging = (event.buttons & 1) && (press || event.target === canvas);
+  if (!locked && !dragging && !freeLook) return;
 
-  camera.rotation.y -= event.movementX * sensitivity;
+  let dx = event.movementX, dy = event.movementY;
+  if (!locked && (press || freeLook)) {
+    // Embedded browsers can report zero relative movement while the
+    // cursor is visible. Use its position instead, including during drags.
+    dx = event.clientX - lastX;
+    dy = event.clientY - lastY;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    if (press && Math.hypot(lastX-press.x, lastY-press.y) > 3) dragged = true;
+    if (!dragging && event.target !== canvas) return;
+  }
+  camera.rotation.y -= dx * sensitivity;
   camera.rotation.x = THREE.MathUtils.clamp(
-    camera.rotation.x - event.movementY * sensitivity, -pitchLimit, pitchLimit,
+    camera.rotation.x - dy * sensitivity, -pitchLimit, pitchLimit,
   );
 });
 showInput();
@@ -368,7 +422,12 @@ function updateTrain(seconds) {
 
   travelTime += seconds;
   const remaining = Math.max(0, travelDuration - travelTime);
-  const ramp = t => cruiseSpeed * t*t / (2*rampTime);
+  // Integral of smoothstep velocity. Both acceleration and speed meet the
+  // cruise section continuously, retaining the same distance and arrival time.
+  const ramp = t => {
+    const u = t / rampTime;
+    return cruiseSpeed * rampTime * u*u*u * (1 - .5*u);
+  };
   const distance = travelTime < rampTime ? ramp(travelTime)
     : remaining < rampTime ? route.length - ramp(remaining)
     : cruiseSpeed * (travelTime - rampTime/2);
@@ -386,6 +445,23 @@ function updateTrain(seconds) {
     stopTrain();
     return doors.update(camera.position, 0);
   }
+}
+
+// The suspension only offsets the rendered view. Mouse input, doorway
+// checks and the standing position saved by F always use the stable pose.
+const eye = new THREE.Vector3();
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function drawRide() {
+  const t = travelTime;
+  const speed = THREE.MathUtils.smoothstep(Math.min(t, travelDuration-t), 0, rampTime);
+  const amount = speed * (seat ? .8 : 1);
+  eye.copy(camera.position);
+  camera.position.x += amount*(.009*Math.sin(2.3*t) + .002*Math.sin(14*t));
+  camera.position.y += amount*(.005*Math.sin(4.4*t) + .0018*Math.sin(22*t));
+  camera.rotation.z = amount*(.0028*Math.sin(2.3*t+.7) + .0005*Math.sin(11*t));
+  renderer.render(scene, camera);
+  camera.rotation.z = 0;
+  camera.position.copy(eye);
 }
 
 const direction = new THREE.Vector3();
@@ -449,7 +525,21 @@ function frame(time) {
     if (boardingHint.textContent !== hint) boardingHint.textContent = hint;
   }
   route.setView(!!passenger && trainState === 'riding', camera.position.z);
-  renderer.render(scene, camera);
+  document.body.classList.toggle('riding', !!seat?.seated && trainState === 'riding' && time > controlsUntil);
+  if (passenger && trainState === 'riding' && !reducedMotion.matches) drawRide();
+  else renderer.render(scene, camera);
+}
+
+// Optional local preview link. Use the normal seat and aisle so F, T and
+// walking work exactly as they do after boarding through the platform doors.
+if (location.hash === '#window') {
+  passenger = new THREE.Vector3(0, 1.54, centers[0] + cabin.bayCenter - cabin.seatPitch);
+  camera.rotation.y = -Math.PI/2 - .082;
+  camera.rotation.x = .036;
+  seat = adjacentSeat();
+  seatProgress = 1;
+  placePassengerCamera();
+  showInput();
 }
 
 renderer.setAnimationLoop(frame);

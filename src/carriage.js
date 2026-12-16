@@ -118,10 +118,10 @@ function glazing() {
       rect(ctx, '#ffedcd18',x+84,0,14,260);
     }
   });
-  return new THREE.MeshBasicMaterial({ map, transparent:true, depthWrite:false });
+  return new THREE.MeshBasicMaterial({ map, transparent:true, opacity:.55, depthWrite:false });
 }
 
-// Baked diffuse shading keeps the warm cabin independent of the sunset.
+// Baked diffuse shading under the moving sunlight and tunnel lamps.
 // All the untextured fittings share one draw, including the handles.
 export function makeInteriors(centers, offsets, leaf) {
   const room = new THREE.Group();

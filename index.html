@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Astra Train Station · Version 2</title>
+    <title>Astra Train Station · M06 · Cinematic Coastline</title>
     <style>
       body { margin: 0; background: #ffcca3; }
       canvas { display: block; }
@@ -33,12 +33,20 @@
         #sound { bottom: 54px; }
         #door-hint, #seat-hint, #trip, #clear-track { bottom: 100px; }
       }
+      body.riding output, body.riding #sound {
+        opacity: 0;
+        transition: opacity .85s;
+      }
+      body.riding:has(#sound:hover, #sound:focus-visible) :is(output, #sound) {
+        opacity: 1;
+        transition: opacity .15s;
+      }
       #trip { top: 16px; bottom: auto; }
     </style>
   </head>
   <body>
-    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Use E at a door. Board any car when stopped. Press F by a seat to sit or stand. Press T to start a round trip from aboard or the platform. Escape releases the mouse."></canvas>
-    <output id="input">Click to look · WASD to walk</output>
+    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click or drag to look around. Use WASD to walk. Use E at a door. Board any car when stopped. Press F by a seat to sit or stand. Press T to start a round trip from aboard or the platform. Escape releases the mouse."></canvas>
+    <output id="input">Click or drag to look · WASD to walk</output>
     <output id="door-hint" hidden><kbd>E</kbd> <span>Open</span><small></small></output>
     <output id="seat-hint" hidden><kbd>F</kbd> <span>Sit by window</span></output>
     <output id="trip" hidden></output>

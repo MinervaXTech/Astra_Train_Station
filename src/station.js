@@ -264,7 +264,7 @@ function makeTunnels(world, scene, trackX, sky) {
   const tunnel = 5*pitch;
   const halfLap = mouth + tunnel + coastEnd;
   const depth = 8*pitch;
-  const coast = createSeaside(world, trackX, coastEnd);
+  const coast = createSeaside(world, trackX, coastEnd, sky.uniforms.noiseMap);
   // Keep the bridge straight beneath the rigid cars. Looking down through
   // either window reveals the passing posts and the edge of the deck.
   const bridge = new THREE.Group();
@@ -275,6 +275,7 @@ function makeTunnels(world, scene, trackX, sky) {
     row(bridge,[.068,1,.068],[x,-.7,-coastEnd+2],coastEnd/2,4,steel);
     box(bridge,[.07,.07,2*coastEnd],[x,-.2,0],edge);
   }
+  overheadLine(bridge, trackX, coastEnd);
   const trackEnd = railLength/2;
   const lining = new THREE.Group();
   const stops = new THREE.Group();
@@ -309,6 +310,17 @@ function makeTunnels(world, scene, trackX, sky) {
   map.wrapS = THREE.RepeatWrapping;
   map.repeat.x = depth/pitch;
   const wall = new THREE.MeshBasicMaterial({ map, fog: false });
+  // Sunlight reaches down the lining before the passenger clears the portal.
+  wall.onBeforeCompile = shader => {
+    shader.uniforms.daylight = sky.uniforms.daylight;
+    shader.vertexShader = 'varying float wallZ;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nwallZ = (modelMatrix * vec4(position,1.)).z;');
+    shader.fragmentShader = 'varying float wallZ; uniform vec3 daylight;\n' +
+      shader.fragmentShader.replace('#include <fog_fragment>', `
+        float spill = 1.-smoothstep(0., 13., abs(wallZ)-daylight.x);
+        gl_FragColor.rgb += vec3(.97,.62,.27)*spill*spill;
+        #include <fog_fragment>`);
+  };
   const length = trackEnd-mouth;
   const shell = concrete(6, length);
   for (const sign of [-1, 1]) {
@@ -368,11 +380,67 @@ function makeTunnels(world, scene, trackX, sky) {
       lining.children[1].position.z = extension;
       sky.headlands.visible = !aboard || Math.abs(cameraZ) < mouth+4;
       sky.setSeaView(scenic ? coast : null);
+      // Eye adaptation follows the rider, including walks between cars.
+      // x = portal distance, y = coast, z = afterglow.
+      const face = mouth+extension;
+      const beyond = cameraZ+face;
+      const bloom = THREE.MathUtils.smoothstep(beyond,-10,1) *
+        (1-THREE.MathUtils.smoothstep(beyond,1,scenic ? 26 : 11));
+      sky.uniforms.daylight.value.set(face, Number(scenic), aboard ? bloom * (scenic ? .78 : .4) : 0);
       stops.visible = !aboard;
       lining.visible = aboard;
       limit.value = aboard ? mouth+extension+depth : trackEnd-.25;
     },
   };
+}
+
+// The bridge and catenary share the train's straight coordinate system.
+// Span wires follow a shallow parabola between each pair of supports.
+function overheadLine(bridge, trackX, end) {
+  const pieces = [];
+  const iron = 0x322e40, bronze = 0x66444a, ceramic = 0xeab383;
+  const up = new THREE.Vector3(0,1,0);
+  function member(color, width, x,y,z, xx,yy,zz) {
+    const axis = new THREE.Vector3(xx-x, yy-y, zz-z);
+    const part = new THREE.BoxGeometry(width,axis.length(),width);
+    part.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up,axis.normalize()));
+    part.translate(trackX+(x+xx)/2,(y+yy)/2,(z+zz)/2);
+    const rgb = new THREE.Color(color);
+    const colors = new THREE.BufferAttribute(new Float32Array(part.attributes.position.count*3),3);
+    for (let i=0; i<colors.count; i++) colors.setXYZ(i,rgb.r,rgb.g,rgb.b);
+    part.setAttribute('color',colors);
+    pieces.push(part);
+  }
+  const x = 4.15;
+  for (let z=-136; z<end; z+=32) {
+    member(iron,.54,2.3,-.92,z,x+.25,-.92,z);
+    member(iron,.225,x,-1,z,x,6.3,z);
+    member(bronze,.31,x,-1,z,x,.37,z);
+    member(iron,.105,x,5.47,z,-.56,5.47,z);
+    member(iron,.073,x,3.87,z,1.91,5.47,z);
+    member(iron,.079,x-.74,3.89,z,x+.79,3.89,z);
+    member(iron,.045,0,4.32,z,0,5.47,z);
+    for (const dx of [-.59,.59]) {
+      for (let i=0; i<4; i++) {
+        const y = 3.97+i*.08;
+        member(ceramic,.134,x+dx,y,z,x+dx,y+.047,z);
+      }
+    }
+  }
+  member(iron,.026,0,4.32,-end,0,4.32,end);
+  for (let z=-168; z<end; z+=32) {
+    for (const [offset,h,sag] of [[0,5.4,.62],[x-.59,4.31,.67],[x+.59,4.31,1.1]]) {
+      const y = t => h-4*sag*t*(1-t);
+      for (let i=0;i<8;i++) {
+        const a=z+i*4;
+        if (a < -end || a >= end) continue;
+        member(iron,.031,offset,y(i/8),a,offset,y((i+1)/8),a+4);
+        if (offset===0 && i%2) member(iron,.018,0,4.32,a,0,y(i/8),a);
+      }
+    }
+  }
+  bridge.add(new THREE.Mesh(mergeGeometries(pieces),
+    new THREE.MeshBasicMaterial({vertexColors:true})));
 }
 
 function railBed(world, scene, sky) {
