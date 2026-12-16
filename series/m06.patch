@@ -1,0 +1,860 @@
+diff --git a/index.html b/index.html
+index 237d4b4..5eeb786 100644
+--- a/index.html
++++ b/index.html
+@@ -3,7 +3,7 @@
+   <head>
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1" />
+-    <title>Astra Train Station · Version 2</title>
++    <title>Astra Train Station · M06 · Cinematic Coastline</title>
+     <style>
+       body { margin: 0; background: #ffcca3; }
+       canvas { display: block; }
+@@ -33,12 +33,20 @@
+         #sound { bottom: 54px; }
+         #door-hint, #seat-hint, #trip, #clear-track { bottom: 100px; }
+       }
++      body.riding output, body.riding #sound {
++        opacity: 0;
++        transition: opacity .85s;
++      }
++      body.riding:has(#sound:hover, #sound:focus-visible) :is(output, #sound) {
++        opacity: 1;
++        transition: opacity .15s;
++      }
+       #trip { top: 16px; bottom: auto; }
+     </style>
+   </head>
+   <body>
+-    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Use E at a door. Board any car when stopped. Press F by a seat to sit or stand. Press T to start a round trip from aboard or the platform. Escape releases the mouse."></canvas>
+-    <output id="input">Click to look · WASD to walk</output>
++    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click or drag to look around. Use WASD to walk. Use E at a door. Board any car when stopped. Press F by a seat to sit or stand. Press T to start a round trip from aboard or the platform. Escape releases the mouse."></canvas>
++    <output id="input">Click or drag to look · WASD to walk</output>
+     <output id="door-hint" hidden><kbd>E</kbd> <span>Open</span><small></small></output>
+     <output id="seat-hint" hidden><kbd>F</kbd> <span>Sit by window</span></output>
+     <output id="trip" hidden></output>
+diff --git a/src/carriage.js b/src/carriage.js
+index 7daeb51..96750e3 100644
+--- a/src/carriage.js
++++ b/src/carriage.js
+@@ -118,10 +118,10 @@ function glazing() {
+       rect(ctx, '#ffedcd18',x+84,0,14,260);
+     }
+   });
+-  return new THREE.MeshBasicMaterial({ map, transparent:true, depthWrite:false });
++  return new THREE.MeshBasicMaterial({ map, transparent:true, opacity:.55, depthWrite:false });
+ }
+ 
+-// Baked diffuse shading keeps the warm cabin independent of the sunset.
++// Baked diffuse shading under the moving sunlight and tunnel lamps.
+ // All the untextured fittings share one draw, including the handles.
+ export function makeInteriors(centers, offsets, leaf) {
+   const room = new THREE.Group();
+diff --git a/src/coast.js b/src/coast.js
+index b43edf4..4497bed 100644
+--- a/src/coast.js
++++ b/src/coast.js
+@@ -42,14 +42,20 @@ function weatherMap() {
+ 
+ const skyColor = `
+   uniform mat3 landscape;
++  uniform vec3 daylight;
+   vec3 sky(vec3 ray) {
+     float h = max(0., ray.y);
+     float d = distance(ray, sun);
+     float light = exp(-3.3*d);
++    float bay = daylight.y;
+     vec3 color = mix(vec3(1.,.64,.54),vec3(.98,.48,.53),smoothstep(.0,.18,h));
+     color = mix(color,vec3(.184,.286,.644),smoothstep(.15,.54,h));
+     color = mix(color,vec3(.095,.18,.44),smoothstep(.55,1.,h));
+     color += light * vec3(.36,.28,.035);
++    vec3 dusk = mix(vec3(1.,.67,.39),vec3(1.,.415,.39),smoothstep(.0,.17,h));
++    dusk = mix(dusk,vec3(.22,.34,.68),smoothstep(.13,.42,h));
++    dusk = mix(dusk,vec3(.045,.12,.37),smoothstep(.4,.84,h));
++    color = mix(color,dusk+light*vec3(.42,.39,.15),bay);
+ 
+     // Project the view direction onto horizontal cloud layers, with a bright lower rim.
+     vec2 uv = (landscape * vec3(ray.xz,0.)).xy / (h+.105);
+@@ -61,17 +67,31 @@ const skyColor = `
+     vec3 clouds = mix(vec3(1.,.58,.52),vec3(.34,.30,.56),smoothstep(.04,.62,h));
+     clouds += light*vec3(.55,.29,.04);
+     clouds = mix(clouds,vec3(1.,.73,.48), clamp((bank-rim-.06)*3.3,0.,1.));
+-    color = mix(color,clouds,cover*.89);
++    // Scalloped cloud undersides catch light well past the shadow line.
++    vec3 shadow = mix(vec3(.92,.38,.40),vec3(.22,.16,.43),smoothstep(.05,.52,h));
++    float edge = 1.-smoothstep(.51,.71,bank-.4*(rim-.5));
++    vec3 silver = mix(vec3(1.,.47,.32),vec3(1.,.94,.58),light);
++    vec3 bankColor = mix(shadow,silver,edge) + vec3(.72,.33,.12)*light;
++    color = mix(color,mix(clouds,bankColor,bay),cover*.89);
+     float haze = texture2D(noiseMap,uv*vec2(.16,.49)).r;
+     color += vec3(.24,.13,.07)*smoothstep(.6,.93,haze)*smoothstep(.01,.1,h);
+     color = mix(color,vec3(1.,.81,.39),.76*exp(-7.*d));
+     color += vec3(.23,.22,.12)*exp(-10.*d);
+-    return mix(color,vec3(1.,1.,.86),1.-smoothstep(.064,.068,d));
++    float halo = exp(-11.*d);
++    float streak = exp(-abs(ray.y-sun.y)*172.-d*3.9);
++    color += bay * vec3(1.,.63,.24) * (.33*halo+.27*streak);
++    // Soft forward scattering fans out through the gaps between clouds.
++    float shafts = texture2D(noiseMap,normalize(ray-sun+.00001).zy*.34).r;
++    color += bay * vec3(.23,.156,.043)*shafts*exp(-3.8*d);
++    color += daylight.z * vec3(.48,.32,.18);
++    float radius = mix(.066,.049,bay);
++    return mix(color,vec3(1.,1.,.95),1.-smoothstep(radius-.002,radius+.002,d));
+   }`;
+ 
+ // Sample waves and foam in the same coordinates as the rocks on each section.
+ const seaColor = `
+   uniform mat3 landscape;
++  uniform vec3 daylight;
+   uniform sampler2D skyline;
+   uniform float seconds;
+   uniform sampler2D rockMap;
+@@ -98,11 +118,6 @@ const seaColor = `
+     float light = smoothstep(.54,.76,ripple);
+     float glint = smoothstep(.65,.76,ripple);
+ 
+-    // Cool, translucent shallows, then sky colour at grazing angles.
+-    vec3 water = mix(vec3(.13,.26,.39),vec3(.29,.47,.60),slope);
+-    water += vec3(.12,.025,.11)*smoothstep(4.,22.,dist);
+-    water = mix(water,vec3(.69,.46,.59),smoothstep(13.,133.,dist));
+-    water = mix(water,vec3(.94,.56,.54),.54*smoothstep(110.,365.,dist));
+     // Sample the island profiles in the reflected direction. Ripple slope
+     // breaks the silhouettes into bands without a second render pass.
+     vec2 horizon = normalize((landscape * vec3(cameraPosition.xz + bearing*155.,1.)).xy);
+@@ -110,14 +125,43 @@ const seaColor = `
+     float ridge = texture2D(skyline,vec2(u,.5)).r;
+     float elevation = -ray.y + .13*(ripple-.5);
+     float shade = smoothstep(.0,.04,ridge*.15+.024-elevation);
+-    water = mix(water,vec3(.36,.28,.48),.55*shade*step(.0,horizon.x)*smoothstep(.0,.08,ridge));
+-    water += vec3(.32,.13,.075)*light + vec3(.20,.16,.105)*glint;
+-
+-    // A broad apricot reflection with a narrower broken path of gold below the sun.
+     float glow = pow(facing,6.);
+-    float path = exp((facing-1.)*118.);
+-    water += vec3(.46,.21,.022)*glow*(.24+slope);
+-    water += vec3(.89,.62,.23)*path*(.08+1.2*smoothstep(.48,.75,ripple));
++    vec3 water;
++    float roll = 0.;
++    if (daylight.y < .5) {
++      // Cool, translucent shallows, then sky colour at grazing angles.
++      water = mix(vec3(.13,.26,.39),vec3(.29,.47,.60),slope);
++      water += vec3(.12,.025,.11)*smoothstep(4.,22.,dist);
++      water = mix(water,vec3(.69,.46,.59),smoothstep(13.,133.,dist));
++      water = mix(water,vec3(.94,.56,.54),.54*smoothstep(110.,365.,dist));
++      water = mix(water,vec3(.36,.28,.48),.55*shade*step(.0,horizon.x)*smoothstep(.0,.08,ridge));
++      water += vec3(.32,.13,.075)*light + vec3(.20,.16,.105)*glint;
++
++      // A broad apricot reflection with a narrower broken path of gold below the sun.
++      float path = exp((facing-1.)*118.);
++      water += vec3(.46,.21,.022)*glow*(.24+slope);
++      water += vec3(.89,.62,.23)*path*(.08+1.2*smoothstep(.48,.75,ripple));
++    } else {
++      // Violet troughs and broken metallic highlights. Filter the distant
++      // glitter into a steady glow as wavelengths become subpixel.
++      roll = sin(dot(p,vec2(1.12,.31)) + seconds*1.23 + swell*3.);
++      float wave = clamp(.12+.77*slope+.11*roll,0.,1.);
++      water = mix(vec3(.05,.14,.31),vec3(.16,.59,.71),wave);
++      water = mix(water,vec3(.25,.21,.48)+vec3(.42,.25,.24)*wave,smoothstep(6.,37.,dist));
++      water = mix(water,vec3(.98,.48,.42),smoothstep(34.,190.,dist)*.83);
++      water += vec3(.55,.30,.19)*glint;
++      water = mix(water,vec3(.32,.19,.39),.56*shade*step(0.,horizon.x)*smoothstep(.0,.08,ridge));
++      float gold = exp((facing-1.)*45.);
++      float flare = exp((facing-1.)*230.);
++      float sparkle = smoothstep(.52,.67,ripple+.045*roll);
++      float shine = mix(sparkle, .45, smoothstep(47.,150.,dist));
++      water += vec3(.87,.31,.06)*glow*(.17+.65*wave);
++      water += vec3(.92,.53,.13)*gold*(.13+.8*shine);
++      water += vec3(1.,.86,.62)*flare*(.14+1.65*shine);
++      float fleck = smoothstep(.66,.8,ripple+.08*roll);
++      water += vec3(1.,.92,.67)*fleck*(.2+1.4*gold);
++    }
++    water += daylight.z*vec3(.49,.34,.2);
+ 
+     // A baked distance field follows the existing shoals.
+     vec2 uv = (p-shoalBounds.xy)/shoalBounds.zw;
+@@ -125,6 +169,10 @@ const seaColor = `
+     float rim = shoal + .36*(crest-.5) + .25*(detail-.5) + .38*(world.y+2.65);
+     water *= 1.-.47*smoothstep(.44,.83,shoal);
+     water += vec3(.66,.61,.55)*(1.-smoothstep(.008,.101,abs(rim-.57)))*(.37+.63*slope);
++    float surf = rim + .087*roll + .07*sin(seconds*2.+shoal*14.);
++    float wash = smoothstep(.16,.6,surf)*(1.-smoothstep(.69,.94,surf));
++    vec3 foam = mix(vec3(.53,.84,.95),vec3(1.,.96,.8),glow);
++    water += smoothstep(.01,.19,shoal)*daylight.y*foam*(.46*wash + .48*(1.-smoothstep(.0,.066,abs(surf-.34))));
+     return water;
+   }`;
+ 
+@@ -141,17 +189,22 @@ function seaSurface() {
+ }
+ 
+ const displaceSea = `
+-  vec2 p = world.xz;
++  // The grid follows the eye, but wave phases stay anchored to the rocks.
++  world.xz += cameraPosition.xz;
++  vec2 p = (landscape * vec3(world.xz,1.)).xy;
+   float wave = .077*sin(p.x*.92 + p.y*.33 + seconds*1.08)
+              + .042*sin(p.x*.51 - p.y*1.13 + seconds*1.35);
+-  world.y += wave * (1. - smoothstep(29.,72.,length(p)));
++  world.y += wave * (1. - smoothstep(29.,72.,length(position.xy)));
+ `;
+ 
+ // These shaders specify the sunset palette directly in display space.
+ function atmosphere(scene, sun, rockMap, skyline) {
+   const seconds = { value: 0 };
+   const landscape = { value: new THREE.Matrix3() };
+-  const uniforms = { landscape, sun: { value: sun.clone() }, noiseMap: { value: weatherMap() } };
++  const uniforms = {
++    landscape, daylight: { value: new THREE.Vector3() },
++    sun: { value: sun.clone() }, noiseMap: { value: weatherMap() },
++  };
+   const stationBounds = new THREE.Vector4(0,-32,48,64);
+   const water = {
+     ...uniforms, seconds, rockMap: { value: rockMap },
+@@ -166,6 +219,7 @@ function atmosphere(scene, sun, rockMap, skyline) {
+       vertexShader: `
+         varying vec3 world;
+         uniform float seconds;
++        uniform mat3 landscape;
+         void main(){
+           world = (modelMatrix * vec4(position,1.)).xyz;
+           ${sky ? 'world += cameraPosition;' : displaceSea}
+@@ -192,7 +246,7 @@ function atmosphere(scene, sun, rockMap, skyline) {
+     surface.renderOrder = sky ? 3 : 2;
+     scene.add(surface);
+   }
+-  const seaSun = new THREE.Vector3(1, .204, 0).normalize();
++  const seaSun = new THREE.Vector3(1, .183, -.085).normalize();
+   return {
+     skyColor, uniforms,
+     setSeaView(coast) {
+@@ -216,7 +270,7 @@ function atmosphere(scene, sun, rockMap, skyline) {
+ export function headland(scene, start, end, radius, height, color, random, profile, skyline) {
+   const points = [], faces = [], colors = [];
+   const ridgeColor = new THREE.Color(color);
+-  const haze = ridgeColor.clone().lerp(new THREE.Color(0xffaea0), .33);
++  const haze = ridgeColor.clone().lerp(new THREE.Color(0xffaea0), radius>200 ? .46 : .33);
+   let variation = 0;
+   for (let i = 0; i <= 160; i++) {
+     const t = i / 160, angle = start + t * (end - start);
+@@ -235,6 +289,8 @@ export function headland(scene, start, end, radius, height, color, random, profi
+         skyline[bin] = Math.max(skyline[bin], level);
+       }
+       const top = ridgeColor.clone().lerp(haze,1-Math.min(1,ridge*1.8));
++      // Pale sunward flanks separate the overlapping folds at a distance.
++      if (radius > 200) top.lerp(haze, .18*(1+Math.sin(t*23+variation*9)));
+       colors.push(...haze.toArray(),...top.toArray());
+     } else {
+       ridge = Math.sin(Math.PI*t) * (.65 + .18*Math.sin(17*t) + .1*Math.cos(35*t) + variation);
+diff --git a/src/main.js b/src/main.js
+index 147928e..05b9065 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -120,6 +120,15 @@ function adjacentSeat() {
+   };
+ }
+ 
++// Briefly bring the controls back on interaction during a seated ride.
++let controlsUntil = 0;
++function revealControls() {
++  controlsUntil = performance.now() + 1200;
++}
++window.addEventListener('keydown', revealControls);
++window.addEventListener('pointerdown', revealControls);
++document.addEventListener('pointerlockchange', revealControls);
++
+ const canvas = renderer.domElement;
+ const input = document.querySelector('#input');
+ setupSound(canvas, document.querySelector('#sound'));
+@@ -144,12 +153,16 @@ function movementKey(event) {
+ 
+ const pitchLimit = THREE.MathUtils.degToRad(80);
+ const sensitivity = 0.002;
+-let dragOnly = !canvas.requestPointerLock;
++let freeLook = false;
++let press = null;
++let dragged = false;
++let lastX = 0, lastY = 0;
+ 
+ function showInput() {
+   const hint = document.pointerLockElement === canvas
+     ? 'WASD to walk · Esc to release'
+-    : dragOnly ? 'Drag to look · WASD to walk' : 'Click to look · WASD to walk';
++    : freeLook ? 'Move to look · Esc to release · WASD to walk'
++    : 'Click or drag to look · WASD to walk';
+   const walk = seat ? hint.replace('WASD to walk', 'Seated') : held.size ? [...held].join(' + ') : hint;
+   const action = passenger ? ' · Car ' + carNumber() + (trainState === 'parked' ? ' · T to ride' : '')
+     : trainState === 'parked' ? ' · T to depart' : '';
+@@ -162,27 +175,68 @@ function clearInput() {
+   showInput();
+ }
+ 
+-canvas.addEventListener('click', async () => {
++function releaseLook() {
++  freeLook = false;
++  press = null;
++  dragged = false;
++  clearInput();
++}
++
++canvas.addEventListener('mousedown', event => {
++  if (event.button !== 0 || document.pointerLockElement === canvas) return;
++  press = { x: event.clientX, y: event.clientY };
++  lastX = press.x;
++  lastY = press.y;
++  dragged = false;
++});
++document.addEventListener('mouseup', event => {
++  if (event.button === 0) press = null;
++});
++
++canvas.addEventListener('click', async event => {
+   canvas.focus();
+-  if (dragOnly || document.pointerLockElement === canvas) return;
++  // A drag must end on release, without unexpectedly capturing the cursor.
++  if (dragged || document.pointerLockElement === canvas) return;
++  if (freeLook) {
++    releaseLook();
++    return;
++  }
++  // Start tracking immediately. A blocked or missing pointer lock still
++  // leaves click-to-look working inside the preview, even on the first click.
++  lastX = event.clientX;
++  lastY = event.clientY;
++  freeLook = true;
++  showInput();
+   try {
+-    await canvas.requestPointerLock();
++    await canvas.requestPointerLock?.();
+   } catch {
+-    // Embedded browsers may block pointer lock. Keep drag-to-look available.
+-    dragOnly = true;
+-    showInput();
++    // Keep tracking the visible pointer until another click or Escape.
+   }
+ });
+-document.addEventListener('pointerlockchange', clearInput);
+-window.addEventListener('blur', clearInput);
++document.addEventListener('pointerlockchange', releaseLook);
++window.addEventListener('blur', releaseLook);
++window.addEventListener('keydown', event => {
++  if (event.key === 'Escape' && freeLook) releaseLook();
++});
+ document.addEventListener('mousemove', event => {
+   const locked = document.pointerLockElement === canvas;
+-  const dragging = event.target === canvas && (event.buttons & 1);
+-  if (!locked && !dragging) return;
+-
+-  camera.rotation.y -= event.movementX * sensitivity;
++  const dragging = (event.buttons & 1) && (press || event.target === canvas);
++  if (!locked && !dragging && !freeLook) return;
++
++  let dx = event.movementX, dy = event.movementY;
++  if (!locked && (press || freeLook)) {
++    // Embedded browsers can report zero relative movement while the
++    // cursor is visible. Use its position instead, including during drags.
++    dx = event.clientX - lastX;
++    dy = event.clientY - lastY;
++    lastX = event.clientX;
++    lastY = event.clientY;
++    if (press && Math.hypot(lastX-press.x, lastY-press.y) > 3) dragged = true;
++    if (!dragging && event.target !== canvas) return;
++  }
++  camera.rotation.y -= dx * sensitivity;
+   camera.rotation.x = THREE.MathUtils.clamp(
+-    camera.rotation.x - event.movementY * sensitivity, -pitchLimit, pitchLimit,
++    camera.rotation.x - dy * sensitivity, -pitchLimit, pitchLimit,
+   );
+ });
+ showInput();
+@@ -368,7 +422,12 @@ function updateTrain(seconds) {
+ 
+   travelTime += seconds;
+   const remaining = Math.max(0, travelDuration - travelTime);
+-  const ramp = t => cruiseSpeed * t*t / (2*rampTime);
++  // Integral of smoothstep velocity. Both acceleration and speed meet the
++  // cruise section continuously, retaining the same distance and arrival time.
++  const ramp = t => {
++    const u = t / rampTime;
++    return cruiseSpeed * rampTime * u*u*u * (1 - .5*u);
++  };
+   const distance = travelTime < rampTime ? ramp(travelTime)
+     : remaining < rampTime ? route.length - ramp(remaining)
+     : cruiseSpeed * (travelTime - rampTime/2);
+@@ -388,6 +447,23 @@ function updateTrain(seconds) {
+   }
+ }
+ 
++// The suspension only offsets the rendered view. Mouse input, doorway
++// checks and the standing position saved by F always use the stable pose.
++const eye = new THREE.Vector3();
++const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
++function drawRide() {
++  const t = travelTime;
++  const speed = THREE.MathUtils.smoothstep(Math.min(t, travelDuration-t), 0, rampTime);
++  const amount = speed * (seat ? .8 : 1);
++  eye.copy(camera.position);
++  camera.position.x += amount*(.009*Math.sin(2.3*t) + .002*Math.sin(14*t));
++  camera.position.y += amount*(.005*Math.sin(4.4*t) + .0018*Math.sin(22*t));
++  camera.rotation.z = amount*(.0028*Math.sin(2.3*t+.7) + .0005*Math.sin(11*t));
++  renderer.render(scene, camera);
++  camera.rotation.z = 0;
++  camera.position.copy(eye);
++}
++
+ const direction = new THREE.Vector3();
+ const speed = 10; // World units per second
+ let previousTime;
+@@ -449,7 +525,21 @@ function frame(time) {
+     if (boardingHint.textContent !== hint) boardingHint.textContent = hint;
+   }
+   route.setView(!!passenger && trainState === 'riding', camera.position.z);
+-  renderer.render(scene, camera);
++  document.body.classList.toggle('riding', !!seat?.seated && trainState === 'riding' && time > controlsUntil);
++  if (passenger && trainState === 'riding' && !reducedMotion.matches) drawRide();
++  else renderer.render(scene, camera);
++}
++
++// Optional local preview link. Use the normal seat and aisle so F, T and
++// walking work exactly as they do after boarding through the platform doors.
++if (location.hash === '#window') {
++  passenger = new THREE.Vector3(0, 1.54, centers[0] + cabin.bayCenter - cabin.seatPitch);
++  camera.rotation.y = -Math.PI/2 - .082;
++  camera.rotation.x = .036;
++  seat = adjacentSeat();
++  seatProgress = 1;
++  placePassengerCamera();
++  showInput();
+ }
+ 
+ renderer.setAnimationLoop(frame);
+diff --git a/src/scenery.js b/src/scenery.js
+index ccc4f10..10a2b4e 100644
+--- a/src/scenery.js
++++ b/src/scenery.js
+@@ -1,22 +1,27 @@
+ import * as THREE from 'three';
+ import { foamMap, headland, linearMap, randomSource } from './coast.js';
+-import { flare } from './materials.js';
++import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
++import { canvasTexture, flare } from './materials.js';
+ 
+ // A long arc through the bay. The tangent at the middle car stays parallel
+ // to the train's +Z axis, so the existing straight gangways remain continuous.
+-const radius = 145;
++// Keep the existing island and foam coordinate system. A broader curve
++// keeps the sunset in view at the portal, then carries it past the window.
++const radius = 360;
++const shift = radius - 145;
+ function point(distance, offset) {
+   const angle = distance/radius;
+-  return [(radius+offset)*Math.cos(angle), (radius+offset)*Math.sin(angle)];
++  return [(radius+offset)*Math.cos(angle)-shift, (radius+offset)*Math.sin(angle)];
+ }
+ 
+-export function createSeaside(world, trackX, end) {
++export function createSeaside(world, trackX, end, noiseMap) {
+   const coast = new THREE.Group();
+   world.add(coast);
+   coast.visible = false;
+   coast.place = z => {
+-    coast.position.set(trackX-radius, 0, z);
+-    coast.rotation.y = z/radius;
++    const a = z/radius;
++    coast.position.set(trackX-radius+shift*Math.cos(a), 0, z-shift*Math.sin(a));
++    coast.rotation.y = a;
+   };
+ 
+   const random = randomSource(510);
+@@ -34,13 +39,26 @@ export function createSeaside(world, trackX, end) {
+     headland(coast, angle-width/2, angle+width/2, r, height, color, random, profile, angle < Math.PI ? skyline : null);
+   }
+ 
++  // Rose-lit high country beyond the nearer purple islands. Break up the
++  // slopes with overlapping spurs and leave a saddle below the setting sun.
++  const peaks = randomSource(114);
++  const high = [0,.3,.36,.48,.4,.53,.66,.73,.58,.72,1,.82,.77,.54,.62,.38,.31,.15,0];
++  for (const [angle, width, r, height, color] of [
++    [.74,1.46,418,54,0xe69a99], [1.98,1.36,426,52,0xe59a9d],
++    [.84,.89,375,38,0xc77e92], [2.35,1.14,365,43,0xc67f94],
++    [.97,.42,287,18,0x835581], [2.05,.58,281,24,0x985e81],
++    [1.65,.22,211,6,0x544369], [1.34,.18,195,4,0x574771],
++  ]) {
++    headland(coast, angle-width/2, angle+width/2, r, height, color, peaks, high, skyline);
++  }
++
+   coast.skyline = linearMap(skyline,skyline.length,1);
+ 
+-  // One foam texture and three batches for all the near shore detail.
++  // One foam texture and instanced batches for all the near shore detail.
+   coast.bounds = new THREE.Vector4(-64,-256,320,512);
+   const foam = foamMap(coast.bounds, 3);
+   coast.rockMap = foam.texture;
+-  const rocks = [], foliage = [], pines = [];
++  const rocks = [], foliage = [];
+   function stone(x, z, size, height) {
+     rocks.push([x,-2.87,z,size,height,random()>.5 ? 0x594956 : 0x423f55]);
+     foam.add(x,z,size);
+@@ -57,7 +75,7 @@ export function createSeaside(world, trackX, end) {
+       if (height > 2.6) {
+         foliage.push([x,-3.18+height*.91,z,width*.86,.85,random()>.5 ? 0x52603b : 0x364839]);
+         if (height>3.8 && random()<.48) {
+-          pines.push([x,height-1.45,z,1.04,2.8+random()*2,0x304036]);
++          foliage.push([x,height-2.1,z,1.04,1.2+random(),0x566643]);
+         }
+       }
+     }
+@@ -79,9 +97,47 @@ export function createSeaside(world, trackX, end) {
+     stone(x+r*Math.cos(a),z+r*Math.sin(a),2+random()*2,1.6+random()*2);
+   }
+   lighthouse(coast,x,z);
++  // Windswept evergreen stands. Branch tiers overhang the trunks and
++  // taper upward, leaving long sightlines through the seaward bank.
++  const trees = randomSource(123);
++  const trunks = [], boughs = [];
++  for (const [side, start, count] of [[1,-118,3],[1,-54,2],[1,7,3],[1,92,4],[1,143,3],
++      [-1,-145,14],[-1,-83,16],[-1,-9,13],[-1,55,17],[-1,129,11]]) {
++    for (let i=0; i<count; i++) {
++      const d = start + i*2.1 + trees()*1.5;
++      const [x,z] = point(d,side*(7+trees()*4));
++      const h = 3.3 + trees()*4;
++      stone(x,z,2.7,3.2);
++      foliage.push([x,.18,z,2,.85,0x49552e]);
++      trunks.push([x,h*.39,z,.12,h*.84,0x3a2931]);
++      for (let j=0;j<10;j++) {
++        const angle = j*2.4 + trees()*.6;
++        const w = h*(.22-.011*j);
++        const reach = j===9 ? 0 : w*.8;
++        const tier = h*(.41+j*.052+trees()*.04);
++        boughs.push([x+Math.sin(angle)*reach,tier,z+Math.cos(angle)*reach,
++          w,h*(.17+trees()*.11),j>6 ? 0x82904a : 0x37564a]);
++      }
++    }
++  }
+   const material = new THREE.MeshLambertMaterial({ flatShading: true, emissive: 0x1e1523 });
+-  function batch(list, geometry) {
+-    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
++  // Reuse the sky noise in coast-local space, so the grain and wet band
++  // stay on the stone when the track turns.
++  material.onBeforeCompile = shader => {
++    shader.uniforms.grain = noiseMap;
++    shader.vertexShader = 'varying vec3 shore;\n' + shader.vertexShader.replace(
++      '#include <begin_vertex>', '#include <begin_vertex>\nshore = (instanceMatrix*vec4(position,1.)).xyz;');
++    shader.fragmentShader = 'varying vec3 shore; uniform sampler2D grain;\n' +
++      shader.fragmentShader.replace('#include <fog_fragment>', `
++        vec2 uvRock = shore.xz*.24 + shore.y*vec2(.13,.095);
++        float pattern = texture2D(grain,uvRock).r + .46*texture2D(grain,uvRock*3.7).r;
++        float wet = 1.-smoothstep(-2.57,-2.15,shore.y+.35*(pattern-.7));
++        gl_FragColor.rgb *= .67 + .37*pattern - .34*wet;
++        gl_FragColor.rgb += vec3(.09,.043,.025)*smoothstep(.82,1.11,pattern);
++        #include <fog_fragment>`);
++  };
++  function batch(list, geometry, finish = material) {
++    const mesh = new THREE.InstancedMesh(geometry, finish, list.length);
+     const item = new THREE.Object3D();
+     list.forEach(([x,y,z,w,h,color],i) => {
+       item.position.set(x,y,z);
+@@ -94,11 +150,41 @@ export function createSeaside(world, trackX, end) {
+     coast.add(mesh);
+   }
+   batch(rocks, new THREE.DodecahedronGeometry());
+-  batch(foliage, new THREE.IcosahedronGeometry(1,1));
+-  batch(pines, new THREE.ConeGeometry(1,1,7));
++  batch(trunks, new THREE.CylinderGeometry(.55,1,1,6));
++  // Intersecting sprays hold their volume when passing close to the glass.
++  const spray = mergeGeometries([0,1,2].map(i =>
++    new THREE.PlaneGeometry(2.45,1.84).rotateX(.35).rotateY(i*Math.PI/3)));
++  batch([...foliage,...boughs], spray, leafClusters());
+   return coast;
+ }
+ 
++// Paint one cutout at startup. Deeper leaves sit below sunlit tips.
++function leafClusters() {
++  const rand = randomSource(406);
++  const map = canvasTexture(256,192,ctx => {
++    for (let i=0;i<78;i++) {
++      const a = i*2.4, r = Math.sqrt(rand());
++      const x = 128 + Math.cos(a)*r*98;
++      const y = 98 + Math.sin(a)*r*56 + .14*Math.abs(x-128);
++      ctx.fillStyle = '#625975';
++      ctx.beginPath();
++      ctx.ellipse(x,y,23,16,a*.14,0,2*Math.PI);
++      ctx.fill();
++      for (let j=0;j<60;j++) {
++        const u = rand()*6.28, v = Math.sqrt(rand());
++        const px = x + Math.cos(u)*v*27;
++        const py = y + Math.sin(u)*v*24;
++        ctx.fillStyle = py<y-11 && rand()>.42 ? '#ffd981' :
++          py<y ? '#b2a68b' : '#7c7886';
++        ctx.beginPath();
++        ctx.ellipse(px,py,3+rand()*4,1.5+rand()*2,u,0,Math.PI*2);
++        ctx.fill();
++      }
++    }
++  });
++  return new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,alphaTest:.41});
++}
++
+ function lighthouse(parent,x,z) {
+   const tower = new THREE.Group();
+   tower.position.set(x,0,z);
+@@ -117,5 +203,26 @@ function lighthouse(parent,x,z) {
+   tier(.92,.92,10,1.55,0xffbd56);
+   tier(1.26,.16,11.55,.96,red);
+   tier(.08,.08,12.51,1,iron);
++  // Lantern mullions, balcony rail, and slit windows share one draw call.
++  const details = new THREE.InstancedMesh(new THREE.BoxGeometry(),
++    new THREE.MeshBasicMaterial({color:iron}), 42);
++  const item = new THREE.Object3D();
++  let index = 0;
++  function fitting(angle, radius, y, w,h,d) {
++    item.position.set(Math.sin(angle)*radius,y,Math.cos(angle)*radius);
++    item.rotation.y = angle;
++    item.scale.set(w,h,d);
++    item.updateMatrix();
++    details.setMatrixAt(index++,item.matrix);
++  }
++  for (let i=0;i<16;i++) {
++    const a = Math.PI*i/8;
++    fitting(a,1.51,10.36,.048,.66,.048);
++    fitting(a+Math.PI/16,1.48,10.69,.61,.065,.065);
++    if (i%2===0) fitting(a,.92,10.78,.061,1.56,.065);
++  }
++  fitting(-Math.PI/2,1.6,3.21,.48,.83,.14);
++  fitting(-Math.PI/2,1.2,7.74,.38,.76,.14);
++  tower.add(details);
+   flare(tower,[-.99,10.8,0],5);
+ }
+diff --git a/src/station.js b/src/station.js
+index e80edfa..4d90d79 100644
+--- a/src/station.js
++++ b/src/station.js
+@@ -264,7 +264,7 @@ function makeTunnels(world, scene, trackX, sky) {
+   const tunnel = 5*pitch;
+   const halfLap = mouth + tunnel + coastEnd;
+   const depth = 8*pitch;
+-  const coast = createSeaside(world, trackX, coastEnd);
++  const coast = createSeaside(world, trackX, coastEnd, sky.uniforms.noiseMap);
+   // Keep the bridge straight beneath the rigid cars. Looking down through
+   // either window reveals the passing posts and the edge of the deck.
+   const bridge = new THREE.Group();
+@@ -275,6 +275,7 @@ function makeTunnels(world, scene, trackX, sky) {
+     row(bridge,[.068,1,.068],[x,-.7,-coastEnd+2],coastEnd/2,4,steel);
+     box(bridge,[.07,.07,2*coastEnd],[x,-.2,0],edge);
+   }
++  overheadLine(bridge, trackX, coastEnd);
+   const trackEnd = railLength/2;
+   const lining = new THREE.Group();
+   const stops = new THREE.Group();
+@@ -309,6 +310,17 @@ function makeTunnels(world, scene, trackX, sky) {
+   map.wrapS = THREE.RepeatWrapping;
+   map.repeat.x = depth/pitch;
+   const wall = new THREE.MeshBasicMaterial({ map, fog: false });
++  // Sunlight reaches down the lining before the passenger clears the portal.
++  wall.onBeforeCompile = shader => {
++    shader.uniforms.daylight = sky.uniforms.daylight;
++    shader.vertexShader = 'varying float wallZ;\n' + shader.vertexShader.replace(
++      '#include <begin_vertex>', '#include <begin_vertex>\nwallZ = (modelMatrix * vec4(position,1.)).z;');
++    shader.fragmentShader = 'varying float wallZ; uniform vec3 daylight;\n' +
++      shader.fragmentShader.replace('#include <fog_fragment>', `
++        float spill = 1.-smoothstep(0., 13., abs(wallZ)-daylight.x);
++        gl_FragColor.rgb += vec3(.97,.62,.27)*spill*spill;
++        #include <fog_fragment>`);
++  };
+   const length = trackEnd-mouth;
+   const shell = concrete(6, length);
+   for (const sign of [-1, 1]) {
+@@ -368,6 +380,13 @@ function makeTunnels(world, scene, trackX, sky) {
+       lining.children[1].position.z = extension;
+       sky.headlands.visible = !aboard || Math.abs(cameraZ) < mouth+4;
+       sky.setSeaView(scenic ? coast : null);
++      // Eye adaptation follows the rider, including walks between cars.
++      // x = portal distance, y = coast, z = afterglow.
++      const face = mouth+extension;
++      const beyond = cameraZ+face;
++      const bloom = THREE.MathUtils.smoothstep(beyond,-10,1) *
++        (1-THREE.MathUtils.smoothstep(beyond,1,scenic ? 26 : 11));
++      sky.uniforms.daylight.value.set(face, Number(scenic), aboard ? bloom * (scenic ? .78 : .4) : 0);
+       stops.visible = !aboard;
+       lining.visible = aboard;
+       limit.value = aboard ? mouth+extension+depth : trackEnd-.25;
+@@ -375,6 +394,55 @@ function makeTunnels(world, scene, trackX, sky) {
+   };
+ }
+ 
++// The bridge and catenary share the train's straight coordinate system.
++// Span wires follow a shallow parabola between each pair of supports.
++function overheadLine(bridge, trackX, end) {
++  const pieces = [];
++  const iron = 0x322e40, bronze = 0x66444a, ceramic = 0xeab383;
++  const up = new THREE.Vector3(0,1,0);
++  function member(color, width, x,y,z, xx,yy,zz) {
++    const axis = new THREE.Vector3(xx-x, yy-y, zz-z);
++    const part = new THREE.BoxGeometry(width,axis.length(),width);
++    part.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up,axis.normalize()));
++    part.translate(trackX+(x+xx)/2,(y+yy)/2,(z+zz)/2);
++    const rgb = new THREE.Color(color);
++    const colors = new THREE.BufferAttribute(new Float32Array(part.attributes.position.count*3),3);
++    for (let i=0; i<colors.count; i++) colors.setXYZ(i,rgb.r,rgb.g,rgb.b);
++    part.setAttribute('color',colors);
++    pieces.push(part);
++  }
++  const x = 4.15;
++  for (let z=-136; z<end; z+=32) {
++    member(iron,.54,2.3,-.92,z,x+.25,-.92,z);
++    member(iron,.225,x,-1,z,x,6.3,z);
++    member(bronze,.31,x,-1,z,x,.37,z);
++    member(iron,.105,x,5.47,z,-.56,5.47,z);
++    member(iron,.073,x,3.87,z,1.91,5.47,z);
++    member(iron,.079,x-.74,3.89,z,x+.79,3.89,z);
++    member(iron,.045,0,4.32,z,0,5.47,z);
++    for (const dx of [-.59,.59]) {
++      for (let i=0; i<4; i++) {
++        const y = 3.97+i*.08;
++        member(ceramic,.134,x+dx,y,z,x+dx,y+.047,z);
++      }
++    }
++  }
++  member(iron,.026,0,4.32,-end,0,4.32,end);
++  for (let z=-168; z<end; z+=32) {
++    for (const [offset,h,sag] of [[0,5.4,.62],[x-.59,4.31,.67],[x+.59,4.31,1.1]]) {
++      const y = t => h-4*sag*t*(1-t);
++      for (let i=0;i<8;i++) {
++        const a=z+i*4;
++        if (a < -end || a >= end) continue;
++        member(iron,.031,offset,y(i/8),a,offset,y((i+1)/8),a+4);
++        if (offset===0 && i%2) member(iron,.018,0,4.32,a,0,y(i/8),a);
++      }
++    }
++  }
++  bridge.add(new THREE.Mesh(mergeGeometries(pieces),
++    new THREE.MeshBasicMaterial({vertexColors:true})));
++}
++
+ function railBed(world, scene, sky) {
+   const trackX = -5.05;
+   box(scene, [7, 1.55, railLength], [-7.1, -1.985, 0], concrete(7, railLength));
+diff --git a/src/sunlight.js b/src/sunlight.js
+new file mode 100644
+index 0000000..523e2a1
+--- /dev/null
++++ b/src/sunlight.js
+@@ -0,0 +1,55 @@
++// Project the actual window bays onto the furnishings in train coordinates.
++// This adds no shadow pass, and the same shader serves all three cars.
++export function cabinLighting(shader, train, sky, centers) {
++  shader.uniforms.carOrigin = { value: train.position };
++  shader.uniforms.firstCar = { value: centers[0] };
++  shader.uniforms.daylight = sky.uniforms.daylight;
++  shader.uniforms.sunDir = sky.uniforms.sun;
++  shader.fragmentShader = shader.fragmentShader.replace('void main() {', `
++    uniform vec3 carOrigin, sunDir;
++    uniform float firstCar;
++    uniform vec3 daylight;
++    float pane(float v, float halfWidth, float penumbra) {
++      return 1. - smoothstep(halfWidth-penumbra, halfWidth+penumbra, abs(v));
++    }
++    vec3 cabinLight(vec3 color) {
++      float tunnel = abs(railPoint.z) - daylight.x;
++      float inside = smoothstep(-2., 10., tunnel);
++      float coast = daylight.y * (1. - inside);
++      float bloom = daylight.z;
++      vec3 p = railPoint - carOrigin;
++      float dz = mod(p.z - firstCar + 8., 16.) - 8.;
++      float lamp = pane(mod(railPoint.z+daylight.x,16.)-8., 1., 2.7);
++      float ceiling = smoothstep(2.34,2.61,p.y);
++      // Cool skylight gives way to the warm fluorescent strips and the
++      // repeating tunnel lamps. The phase repeats across both route joins.
++      vec3 ambient = mix(vec3(1.), vec3(.29,.31,.49), inside);
++      ambient += inside * vec3(.29,.16,.05)*(lamp + ceiling);
++      ambient = mix(ambient, vec3(.64,.53,.68), coast);
++      color *= mix(ambient, vec3(1.), ceiling*.75);
++      if (coast > 0.) {
++        float span = max(0.,1.43-p.x);
++        float slope = sunDir.z / sunDir.x;
++        float hit = dz + span*slope;
++        // Include diffuse bounce from the bright water on lower surfaces.
++        float h = p.y + span * (.49 + .10*abs(slope));
++        float blur = .012+.018*span;
++        float bay = abs(hit)-2.68;
++        float sash = pane(bay,1.665,blur)*pane(h-1.735,.54,blur);
++        sash *= (1.-.87*pane(bay,.036,blur))*(1.-.72*pane(h-2.04,.025,blur));
++        float door = abs(mod(hit+2.68,5.36)-2.68)-.38;
++        float leaf = pane(door,.237,blur)*pane(h-1.74,.555,blur);
++        float opening = max(sash,leaf)*pane(hit,6.1,.05);
++        // Shadows match the coastal masts at z = -136 + n * 32.
++        float postZ = railPoint.z + (4.15-p.x)*slope;
++        float pole = pane(mod(postZ+136.+16.,32.)-16.,.145,.16);
++        float sunlit = opening * (1.-.93*pole) * smoothstep(-4.,1.,-tunnel);
++        color += coast * (sunlit * (color*vec3(.91,.69,.28)+vec3(.28,.17,.052))
++                        + vec3(.09,.044,.012)*smoothstep(-1.4,1.4,p.x));
++      }
++      return color + vec3(.33,.20,.085)*bloom;
++    }
++    void main() {`).replace('#include <fog_fragment>', `
++    gl_FragColor.rgb = cabinLight(gl_FragColor.rgb);
++    #include <fog_fragment>`);
++}
+diff --git a/src/train.js b/src/train.js
+index 64a9a04..5adfd76 100644
+--- a/src/train.js
++++ b/src/train.js
+@@ -1,3 +1,4 @@
++import { cabinLighting } from './sunlight.js';
+ import * as THREE from 'three';
+ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+@@ -350,33 +351,41 @@ function roof({box, bar}, car) {
+ 
+ // Shade the train inside each portal. The shared limit moves beyond the
+ // entire route for a rider so the cabin stays visible through the join.
+-function clipAtTunnelEnds(train, limit) {
++function clipAtTunnelEnds(train, limit, sky, centers, interior) {
+   function clip(shader) {
+     shader.uniforms.trackEnd = limit;
+     shader.vertexShader = shader.vertexShader.replace('void main() {', `
+-      varying float railZ;
++      varying vec3 railPoint;
+       void main() {
+         vec4 localPoint = vec4(position, 1.);
+         #ifdef USE_INSTANCING
+           localPoint = instanceMatrix * localPoint;
+         #endif
+-        railZ = (modelMatrix * localPoint).z;`);
++        railPoint = (modelMatrix * localPoint).xyz;`);
+     shader.fragmentShader = shader.fragmentShader.replace('void main() {', `
+       uniform float trackEnd;
+-      varying float railZ;
++      varying vec3 railPoint;
+       void main() {
+-        float darkness = smoothstep(trackEnd - 13., trackEnd - 2., abs(railZ));
++        float darkness = smoothstep(trackEnd - 13., trackEnd - 2., abs(railPoint.z));
+         if (darkness >= 1.) discard;`);
+     // Apply before atmospheric fog, including on glass and lamp halos.
+     shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `
+       gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.082, .078, .133), darkness);
+       #include <fog_fragment>`);
+   }
++  function lightInterior(shader) {
++    clip(shader);
++    cabinLighting(shader, train, sky, centers);
++  }
+   train.traverse(part => {
+     // The original headlight material also lights the platform.
+     if (part.isSprite) part.material = part.material.clone();
+     if (part.material) part.material.onBeforeCompile = clip;
+   });
++  // Includes the material shared by the moving and fixed door linings.
++  interior.traverse(part => {
++    if (part.material) part.material.onBeforeCompile = lightInterior;
++  });
+ }
+ 
+ export function makeTrain(scene, trackX, sky, limit) {
+@@ -440,6 +449,6 @@ export function makeTrain(scene, trackX, sky, limit) {
+   const interior = makeInteriors(centers, doorOffsets, lining);
+   train.add(interior);
+   const doors = createDoorways(scene, train, centers, doorOffsets, template, interior);
+-  clipAtTunnelEnds(train, limit);
++  clipAtTunnelEnds(train, limit, sky, centers, interior);
+   return { train, doors };
+ }
