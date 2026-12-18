@@ -10,10 +10,11 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 600);
 camera.position.set(-1.22, 1.54, 28.45); // The original player's eye height.
 camera.rotation.order = 'YXZ'; // Turn around world up before looking up or down.
 
+const economical = new URLSearchParams(location.search).get('quality') === 'low';
 const renderer = new THREE.WebGLRenderer({
   canvas: document.querySelector('#game'),
   powerPreference: 'high-performance',
-  antialias: true,
+  antialias: !economical,
 });
 
 // Tone-map the whole view once, after the lighting passes.
@@ -26,7 +27,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 
-let renderScale = 1;
+let renderScale = economical ? .75 : 1;
 
 function resize() {
   renderer.setPixelRatio(renderScale);
@@ -49,7 +50,7 @@ function tuneResolution(seconds) {
     const fps = sampleFrames / sampleTime;
     if (fps >= 40) return;
     // Reduce the 3D pixel count on slow devices. The HTML controls stay sharp.
-    renderScale = Math.max(0.5, Math.sqrt(fps / 45));
+    renderScale = Math.max(0.5, renderScale*Math.sqrt(fps / 45));
     resize();
   }
 }
@@ -61,8 +62,12 @@ scene.traverse(object => {
   if (object.material?.isMeshBasicMaterial) object.material.toneMapped = false;
 });
 
+if (economical) {
+  const sun = scene.children.find(light => light.isDirectionalLight);
+  sun.shadow.mapSize.set(2048,512);
+}
 reflectPlatform(renderer,scene,glass,train);
-const renderScene = createOptics(renderer,scene,camera,daylight);
+const renderScene = economical ? () => renderer.render(scene,camera) : createOptics(renderer,scene,camera,daylight);
 
 // Leave room for the player's body on both sides of each boundary.
 const radius = 0.4;
@@ -459,9 +464,11 @@ function updateTrain(seconds) {
   train.position.z = startZ + (distance - offset);
   train.visible = !!passenger || !route.atSea;
   // The station is out of sight between tunnels. Its shadows can stay cached.
-  if (!route.atSea) renderer.shadowMap.needsUpdate = true;
   if (passenger) placePassengerCamera();
   const viewZ = passenger ? camera.position.z : trainCenter + distance - offset;
+  // Beyond the lit lining a passenger cannot see the station shadow.
+  // Refresh it again on the first frame back within sight of the portal.
+  if (!route.atSea && (!passenger || Math.abs(viewZ)<54)) renderer.shadowMap.needsUpdate = true;
   const label = route.section(viewZ, distance >= route.length/2);
   const status = label + ' · Doors locked';
   if (trip.textContent !== status) trip.textContent = status;
@@ -475,15 +482,51 @@ function updateTrain(seconds) {
 // checks and the standing position saved by F always use the stable pose.
 const eye = new THREE.Vector3();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let motion = reducedMotion.matches ? 0 : 1;
+const motionButton = document.querySelector('#motion');
+function showMotion() {
+  motionButton.querySelector('span').textContent = 'Motion ' +
+    (motion === 1 ? 'on' : motion ? 'low' : 'off');
+}
+function toggleMotion() {
+  motion = motion === 1 ? .35 : motion ? 0 : 1;
+  showMotion();
+  revealControls();
+}
+motionButton.addEventListener('click', toggleMotion);
+window.addEventListener('keydown', event => {
+  if (!event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat &&
+      (event.code === 'KeyV' || event.key.toLowerCase() === 'v')) toggleMotion();
+});
+reducedMotion.addEventListener('change', () => {
+  motion = reducedMotion.matches ? 0 : 1;
+  showMotion();
+});
+showMotion();
+
 function drawRide() {
   const t = travelTime;
-  const speed = THREE.MathUtils.smoothstep(Math.min(t, travelDuration-t), 0, rampTime);
-  const amount = speed * (seat ? .8 : 1);
+  const remaining = travelDuration-t;
+  const u = THREE.MathUtils.clamp(Math.min(t,remaining)/rampTime,0,1);
+  const speed = u*u*(3-2*u);
+  // Normalized derivative of the actual train velocity. Passengers lean
+  // backwards at departure, forwards while braking, settling at the stop.
+  const load = 4*u*(1-u)*(t < remaining ? 1 : -1);
+  const strength = motion*(1-.23*THREE.MathUtils.smoothstep(seatProgress,0,1));
+  const amount = strength*speed;
+  const pitch = camera.rotation.x;
   eye.copy(camera.position);
-  camera.position.x += amount*(.009*Math.sin(2.3*t) + .002*Math.sin(14*t));
-  camera.position.y += amount*(.005*Math.sin(4.4*t) + .0018*Math.sin(22*t));
-  camera.rotation.z = amount*(.0028*Math.sin(2.3*t+.7) + .0005*Math.sin(11*t));
+  camera.position.z -= strength*load*.023;
+  camera.rotation.x -= strength*load*.003*Math.cos(camera.rotation.y);
+  camera.rotation.z = strength*load*.003*Math.sin(camera.rotation.y);
+  // The two suspension frequencies beat slowly. The finer rail vibration
+  // dies away with speed, and phase never resets at a car or route join.
+  camera.position.x += amount*(.008*Math.sin(2.3*t) + .0014*Math.sin(14*t));
+  camera.position.y += amount*(.004*Math.sin(4.4*t) +
+    speed*(.0012*Math.sin(21.7*t)+.0008*Math.sin(25.1*t+.4)));
+  camera.rotation.z += amount*(.0024*Math.sin(2.3*t+.7) + .00036*Math.sin(11*t));
   renderScene();
+  camera.rotation.x = pitch;
   camera.rotation.z = 0;
   camera.position.copy(eye);
 }
@@ -557,7 +600,7 @@ function frame(time) {
   }
   route.setView(!!passenger && trainState === 'riding', camera.position.z);
   document.body.classList.toggle('riding', !!seat?.seated && trainState === 'riding' && time > controlsUntil);
-  if (passenger && trainState === 'riding' && !reducedMotion.matches) drawRide();
+  if (passenger && trainState === 'riding' && motion) drawRide();
   else renderScene();
 }
 

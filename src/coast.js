@@ -109,7 +109,11 @@ const seaColor = `
 
     // Long swells travel towards the shore. Two crossing sets of small
     // ripples break up the highlights without moving the horizon.
-    vec2 drift = vec2(.11,.026)*seconds;
+    // Slow oblique swell deforms both shorter wave trains. Keep the
+    // phases in the same frame as the lighthouse even on the curve.
+    vec2 ocean = mat2(.86,.51,-.51,.86)*p;
+    vec2 longWave = sin(ocean*vec2(.37,.61)+seconds*vec2(.78,-.96));
+    vec2 drift = vec2(.11,.026)*seconds+.23*longWave;
     float swell = texture2D(noiseMap,(p+drift)*vec2(.19,.038)).r;
     float crossWave = texture2D(noiseMap,(p-drift.yx)*vec2(.06,.24)).r;
     vec2 bend = vec2(crossWave,swell)-.5;
@@ -122,6 +126,17 @@ const seaColor = `
     float slope = smoothstep(.29,.74,ripple);
     float light = smoothstep(.54,.76,ripple);
     float glint = smoothstep(.65,.76,ripple);
+
+    // Resolve the reflected solar disc on tilted facets. Transform both
+    // the view and sun into shore space before comparing the half-vector.
+    vec3 halfway = normalize(sun-ray);
+    vec2 target = (landscape*vec3(halfway.xz,0.)).xy;
+    vec2 tilt = .054*longWave+.38*bend+.45*(vec2(crest,detail)-.5);
+    vec2 error = target-tilt;
+    float width = .078+.072*smoothstep(25.,135.,dist);
+    float facet = exp(-dot(error,error)/(width*width));
+    float fresnel = .04+.96*pow(1.-clamp(-ray.y,0.,1.),5.);
+    float specular = facet*(.65+.8*fresnel)*smoothstep(.55,.99,facing);
 
     // Sample the island profiles in the reflected direction. Ripple slope
     // breaks the silhouettes into bands without a second render pass.
@@ -174,7 +189,7 @@ const seaColor = `
       // A broad apricot reflection with a narrower broken path of gold below the sun.
       float path = exp((facing-1.)*118.);
       water += vec3(.125,.085,.056)*glow*(.24+slope*resolved);
-      float sparkle = smoothstep(.6,.8,ripple+.067*sin(dot(p,vec2(2.,-3.))+seconds*1.7));
+      float sparkle = .4*light+.96*specular;
       water += vec3(1.,.78,.54)*path*mix(.16,.05+1.19*sparkle,resolved)*(1.-reflection);
     } else {
       // Violet troughs and broken metallic highlights. Filter the distant
@@ -188,14 +203,15 @@ const seaColor = `
       water = mix(water,vec3(.32,.19,.39),.56*shade*step(0.,horizon.x)*smoothstep(.0,.08,ridge));
       float gold = exp((facing-1.)*45.);
       float flare = exp((facing-1.)*230.);
-      float sparkle = smoothstep(.52,.67,ripple+.045*roll);
-      float shine = mix(sparkle, .45, smoothstep(47.,150.,dist));
+      float sparkle = .22*light+1.32*specular;
+      float shine = mix(sparkle, .28, smoothstep(65.,180.,dist));
       water += vec3(.87,.31,.06)*glow*(.17+.65*wave);
       water += vec3(.92,.53,.13)*gold*(.13+.8*shine);
       water += vec3(1.,.86,.62)*flare*(.14+1.65*shine);
-      float fleck = smoothstep(.66,.8,ripple+.08*roll);
+      float fleck = specular*(.52+.48*glint);
       water += vec3(1.,.92,.67)*fleck*(.2+1.4*gold);
     }
+    water += vec3(1.,.82,.58)*specular*(1.-shade)*.52;
     water += daylight.z*vec3(.49,.34,.2);
 
     // A baked distance field follows the existing shoals.
@@ -240,6 +256,8 @@ const displaceSea = `
 `;
 
 // These shaders specify the sunset palette directly in display space.
+export const seaSun = new THREE.Vector3(1, .183, -.085).normalize();
+
 function atmosphere(scene, sun, rockMap, skyline, noiseMap) {
   const seconds = { value: 0 };
   const landscape = { value: new THREE.Matrix3() };
@@ -289,7 +307,7 @@ function atmosphere(scene, sun, rockMap, skyline, noiseMap) {
     surface.renderOrder = sky ? 3 : 2;
     scene.add(surface);
   }
-  const seaSun = new THREE.Vector3(1, .183, -.085).normalize();
+
   return {
     skyColor, uniforms,
     setSeaView(coast) {
@@ -453,6 +471,9 @@ export function createCoast(scene, station) {
     const evening=coast ? 1 : THREE.MathUtils.smoothstep(tunnelDepth,0,12);
     scene.fog.color.lerpColors(dayFog,eveningFog,evening);
     scene.fog.density=.0095+.0075*evening;
+    // The track curves in landscape space. Keep the sun fixed relative
+    // to the islands while the train's tangent frame turns beneath it.
+    sunset.position.copy(sunset.target.position).addScaledVector(sky.uniforms.sun.value, 80);
     if (atSea === !!coast) return;
     atSea = !!coast;
     bounce.color.set(atSea ? 0xffe2ff : 0xcbd9ef);
@@ -460,9 +481,6 @@ export function createCoast(scene, station) {
     bounce.intensity = atSea ? 1.25 : 1.55;
     sunset.color.set(atSea ? 0xffb566 : 0xffd2a2);
     sunset.intensity = atSea ? 6.3 : 6.55;
-    sunset.position.copy(sunset.target.position).addScaledVector(
-      atSea ? new THREE.Vector3(.106,.204,-1).normalize() : sun, 80);
-    if (atSea) sunset.position.x += 4.8;
   }};
 
 }
