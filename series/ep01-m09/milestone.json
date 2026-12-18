@@ -1,0 +1,29 @@
+{
+  "name": "ep01-m09",
+  "title": "Astra Bay · Scene realism",
+  "commit": "59c5c96c1c1493530f6b10f06dd736efc8711bc7",
+  "before_commit": "886ce60b78629c28c865185d111c4f396d0ef585",
+  "before_label": "Station materials",
+  "after_label": "Scene realism",
+  "before_note": "Walk along the platform and open a door with E.",
+  "after_note": "All doors open automatically at the stop. Walk aboard, close them with E and press T to ride.",
+  "brief": "Improve vegetation, hillside homes, water, atmosphere, station construction, train front and cabin lighting. Open all doors and platform gates together on arrival. Preserve seats, gangways and the scenic loop.",
+  "checks": "Automated Chrome checks during development passed all nine doorways, gates, 84 seats, gangways, route transitions and randomized riding steps. The user confirmed automatic opening and requested deployment. The user found the cabin too bright before the final lighting pass. No separate confirmation of that pass was recorded.",
+  "account": "Account label unavailable",
+  "timezone": "Asia/Kuala_Lumpur",
+  "start": "2026-12-18T20:05:10.134000+08:00",
+  "end": "2026-12-18T22:02:01.195000+08:00",
+  "last_code_turn": 5,
+  "turns": [
+    "Rebuild the bay scene and arrival",
+    "Open all doors and gates on arrival",
+    "Add cinematic lighting and weathering",
+    "Refine cab, carriage and hillside close-ups",
+    "Balance the cabin exposure"
+  ],
+  "code_turn_end_myt": "2026-12-18T22:02:01.195000+08:00",
+  "final_patch_applied_myt": "2026-12-18T22:00:35.884+08:00",
+  "scope": "Five completed development turns. Cached input is part of input. Follow-up questions, localhost recovery, an unfinished post-wear request with no code change, deployment and automatic reviews are excluded.",
+  "total_tokens": 24401852,
+  "usage_complete": true
+}
