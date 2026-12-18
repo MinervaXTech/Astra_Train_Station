@@ -26,12 +26,16 @@ export function platformFinish() {
   aoMap.colorSpace = THREE.NoColorSpace;
   const ctx = aoMap.image.getContext('2d');
   function contact(x,z,w,d) {
-    for (const [blur,opacity] of [[.78,.65],[.31,.83],[.104,.95]]) {
+    for (const [blur,opacity] of [[1.06,.72],[.46,.94],[.19,.98],[.072,.98]]) {
       ctx.shadowBlur = blur*34;
       ctx.shadowColor = 'rgba(0,0,0,'+opacity+')';
       ctx.fillStyle = 'rgba(0,0,0,.42)';
       ctx.fillRect(x-w/2,z-d/2,w,d);
     }
+    // Dirt spreads out beyond the footprint of the metal baseplate.
+    ctx.shadowBlur=0;
+    ctx.fillStyle='rgba(26,21,18,.24)';
+    ctx.fillRect(x-w/2-.036,z-d/2-.036,w+.072,d+.072);
     aoMap.needsUpdate = true;
   }
   const material = paving();
@@ -43,10 +47,12 @@ export function platformFinish() {
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       float occlusion=texture2D(aoMap,vAoMapUv).r;
-      diffuseColor.rgb *= mix(.39,1.,smoothstep(.12,.67,occlusion));
+      diffuseColor.rgb *= mix(.28,1.,smoothstep(.085,.63,occlusion));
       // A second, much larger scale of staining is independent of the seams.
       float wash=texture2D(map,vAoMapUv*vec2(.72,4.73)).g;
-      diffuseColor.rgb *= .84+.31*wash;
+      float dust=texture2D(map,vAoMapUv*vec2(1.84,15.6)).b;
+      diffuseColor.rgb *= .72+.38*wash+.19*dust;
+      diffuseColor.rgb *= mix(vec3(.79,.74,.69),vec3(1.),smoothstep(.21,.53,wash+.14*(dust-.5)));
     `);
   };
   return { material, contact };

@@ -1,4 +1,4 @@
-import { cabinLighting } from './sunlight.js';
+import { cabinLighting, coachFinish } from './sunlight.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -7,7 +7,7 @@ import { createDoorways } from './doors.js';
 import { canvasTexture, flare } from './materials.js';
 
 const cream = 0xffedcf, orange = 0xd54b2d, navy = 0x24283c;
-const rubber = 0x191927, steel = 0x535264, rim = 0xb6afaa, silver = 0xe0d7c9;
+const rubber = 0x343435, steel = 0x535264, rim = 0xb6afaa, silver = 0xe0d7c9;
 const quarterTurn = Math.PI / 2;
 const doorOffsets = [-5.36, 0, 5.36];
 
@@ -15,7 +15,7 @@ const doorOffsets = [-5.36, 0, 5.36];
 // second scene render. The dim shapes behind the glass move with parallax.
 function glazing({ skyColor, uniforms }, train) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, trainPosition: { value: train.position }, startZ: { value: train.position.z } },
+    uniforms: { ...uniforms, station: {value:null}, trainPosition: { value: train.position }, startZ: { value: train.position.z } },
     vertexShader: `
       varying vec3 world, outward;
       void main() {
@@ -30,6 +30,7 @@ function glazing({ skyColor, uniforms }, train) {
     fragmentShader: `
       varying vec3 world, outward;
       uniform vec3 sun;
+      uniform samplerCube station;
       uniform vec3 trainPosition;
       uniform float startZ;
       uniform sampler2D noiseMap;
@@ -48,7 +49,7 @@ function glazing({ skyColor, uniforms }, train) {
         vec3 water = mix(vec3(.21, .2, .36), vec3(.38, .46, .52), exp(-abs(h)*17.));
         reflected = mix(water, reflected, smoothstep(shore-.006, shore+.003, h));
         reflected += vec3(.14, .13, .11)*exp(-abs(h)*34.);
-        vec3 inside = vec3(.12, .115, .205);
+        vec3 inside = vec3(.093, .102, .129);
         if (abs(outward.x) > .9) {
           // Intersect the reflected ray with the station canopy and stanchions.
           vec3 post = world + ray * ((1.28-world.x) / max(.06, ray.x));
@@ -72,11 +73,6 @@ function glazing({ skyColor, uniforms }, train) {
           float stem = max(strap-.009, abs(p.y-2.24)-.08);
           inside += vec3(.57, .42, .29)*(1.-smoothstep(.004, .012, min(ring, stem)));
           inside *= .65+.35*smoothstep(.009, .021, u);
-        } else {
-          float pillar = abs(abs(world.x-trainPosition.x+view.x*.6)-1.01);
-          inside += vec3(.083, .093, .19)*smoothstep(1.4, 2.5, world.y);
-          inside *= .51+.49*smoothstep(.035, .056, pillar);
-          inside *= .45+.55*smoothstep(1.35, 1.39, world.y+view.y*.44);
         }
         // The near windscreen catches the sky above the overhead gantry.
         if (outward.z > .9) {
@@ -84,9 +80,31 @@ function glazing({ skyColor, uniforms }, train) {
           reflected *= 1.-.53*(1.-smoothstep(.0007,.004,cable));
           reflected += vec3(.13,.09,.04)*smoothstep(1.62,2.2,world.y);
         }
-        vec3 color = mix(inside, reflected, .49+.4*grazing);
+        // The station probe already excludes the train. Fade it out before
+        // entering either portal, leaving the sunset and tunnel glass alone.
+        float platform = (1.-daylight.y)*(1.-smoothstep(25.,40.,abs(world.z)));
+        vec3 platformLight = textureCube(station,ray).rgb;
+        platformLight = pow(max(platformLight,vec3(0.)),vec3(.455));
+        reflected = mix(reflected,platformLight,platform*.57);
+        float mottling=texture2D(noiseMap,world.xy*vec2(.61,.17)).r;
+        vec3 color = mix(inside, reflected, .4+.5*grazing);
+        float alpha=1.;
+        if(outward.z>.9){
+          color=mix(vec3(.045,.111,.137),reflected,.56+.32*grazing);
+          alpha=gl_FrontFacing ? .39+.43*grazing : .095;
+          float u=abs(world.x-trainPosition.x);
+          float inset=min(max(.276-u,.3965-abs(u-.947)),.56-abs(world.y-1.8));
+          float drops=texture2D(noiseMap,world.xy*vec2(6.31,3.73)).r;
+          float film=smoothstep(.53,.83,drops)*(1.-smoothstep(.035,.36,inset));
+          color*=.57+.43*smoothstep(.0,.128,inset);
+          color+=vec3(.057,.051,.042)*film;
+          color+=platform*vec3(.19,.12,.053)*exp(-13.*abs(world.y-2.397));
+        }
+        color *= 1.+platform*(mottling-.5)*.085;
         color += vec3(.5, .32, .12)*exp(-9.*distance(ray, sun));
-        gl_FragColor = vec4(color, 1.);
+        gl_FragColor = vec4(color, alpha);
+        gl_FragColor = sRGBTransferEOTF(gl_FragColor);
+        #include <colorspace_fragment>
         #include <fog_fragment>
       }`,
   });
@@ -108,7 +126,9 @@ function enamel() {
     }
   });
   map.anisotropy = 4;
-  return new THREE.MeshPhongMaterial({ map, alphaTest: .5, specular: 0x8a6860, shininess: 42 });
+  return new THREE.MeshPhysicalMaterial({
+    map, alphaTest:.5, metalness:.18, roughness:.42, clearcoat:.48, clearcoatRoughness:.27,
+  });
 }
 
 // Static parts share one draw per finish per car. Separate cars can still be culled.
@@ -263,30 +283,48 @@ function sides(parts, car, {glass, route, number}) {
   }
 }
 
-function cab({add, box, disc, bar, plate}, parent, {glass, route, number, light, marker}) {
-  box(navy, 0, 1.965, 7.885, 3.01, 1.83, .24, .117);
-  plate(rubber, 0, 1.96, 8.009, 2.96, 1.76, .174);
-  add(new THREE.PlaneGeometry(1.5, .281), route, 0, 2.648, 8.016);
-  add(new THREE.PlaneGeometry(.53, .099), number, 1.071, 2.627, 8.017);
-  for (const s of [-1, 1]) {
-    const x = s*.711;
-    plate(rim, x, 1.835, 8.017, 1.374, 1.302, .108);
-    plate(navy, x, 1.835, 8.022, 1.347, 1.28, .10);
-    plate(glass, x, 1.835, 8.028, 1.284, 1.224, .084);
-    // Wiper spindle, arm and blade.
-    disc(steel, s*1.06, 1.153, 8.046, .055, .054);
-    bar(rubber, [s*1.06, 1.153, 8.058], [s*.563, 1.646, 8.058], .035, .023);
-    bar(steel, [s*.813, 1.312, 8.075], [s*.307, 2.016, 8.075], .042, .018);
-    bar(rubber, [s*.81, 1.308, 8.09], [s*.308, 2.02, 8.09], .019);
-    // Recessed lamps with a separate red marker on the outboard end.
-    box(steel, s*1.033, .63, 7.938, .746, .365, .214, .078);
-    plate(rubber, s*1.033, .63, 8.049, .701, .312, .066);
-    for (const offset of [.808, 1.049, 1.26]) {
-      const head = offset < 1.2;
-      disc(rim, s*offset, .63, 8.066, head ? .114 : .076, .032);
-      disc(head ? light : marker, s*offset, .63, 8.09, head ? .089 : .055, .02);
-      if (head) flare(parent, [s*offset, .63, 8.15], .89);
+function cab({add, box, disc, bar, plate}, parent, {windshield, route, number, light, marker}) {
+  // Pressed cream front with two driving windows and a narrower gangway
+  // light. Keep the sill, headlight cups and coupler inside the stop line.
+  box(cream,0,1.94,7.874,3.028,1.91,.247,.113);
+  plate(steel,0,1.348,8.002,.862,2.318,.087);
+  plate(rim,0,1.348,8.006,.831,2.286,.078);
+  plate(rubber,0,1.348,8.009,.793,2.247,.067);
+  plate(cream,0,1.348,8.013,.763,2.217,.061);
+  for(const [y,h] of [[.6,.32],[.83,.04]]) box(orange,0,y,8.02,.76,h,.013);
+  plate(rubber,0,2.676,8.016,1.12,.285,.042);
+  add(new THREE.PlaneGeometry(1.056,.21),route,0,2.676,8.02);
+  for(const s of [-1,0,1]){
+    const x=s*.947, w=s ? .793 : .552;
+    plate(rim,x,1.8,8.017,w+.097,1.215,.103);
+    plate(rubber,x,1.8,8.022,w+.068,1.184,.097);
+    plate(windshield,x,1.8,8.028,w,1.12,.076);
+    box(silver,x,2.437,8.046,w+.09,.017,.04);
+    for(const side of [-1,1]) for(const y of [1.259,2.343])
+      disc(rim,x+side*(w*.5+.006),y,8.037,.01,.021);
+  }
+  for (const s of [-1,1]) {
+    const x=s*.947;
+    disc(steel,s*1.22,1.152,8.046,.037,.054);
+    bar(rubber,[s*1.22,1.152,8.058],[s*.926,1.635,8.058],.025,.021);
+    bar(steel,[s*1.114,1.328,8.075],[s*.689,1.978,8.075],.028,.016);
+    bar(rubber,[s*1.112,1.312,8.09],[s*.68,1.998,8.09],.014);
+    disc(steel,x,2.648,8.01,.178,.103);
+    disc(rim,x,2.648,8.061,.153,.042);
+    disc(rubber,x,2.648,8.078,.131,.02);
+    disc(light,x,2.648,8.097,.113,.02);
+    add(new THREE.TorusGeometry(.119,.009,6,32),silver,x,2.648,8.105);
+    for(let j=-5;j<=5;j++){
+      const dx=j*.02;
+      box(rim,x+dx,2.648,8.109,.003,2*Math.sqrt(.0126-dx*dx),.002);
     }
+    flare(parent,[x,2.648,8.15],.96);
+    disc(steel,s*1.296,.331,7.925,.095,.104);
+    disc(rim,s*1.296,.331,7.986,.079,.024);
+    disc(marker,s*1.296,.331,8.009,.057,.025);
+    for (const y of [.377,.912,1.48,2.23]) box(rim,s*.397,y,8.034,.044,.091,.046,.009);
+    for (const y of [.398,.889]) bar(steel,[s*.519,y,7.892],[s*.519,y,7.994],.021);
+    bar(silver,[s*.519,.386,7.988],[s*.519,.902,7.988],.021);
     box(rim, s*1.09, .182, 7.896, .759, .048, .115);
     // Split pilot, tread and inset ventilation slots.
     box(steel, s*.93, -.132, 7.725, 1.02, .654, .37, .088);
@@ -296,11 +334,13 @@ function cab({add, box, disc, bar, plate}, parent, {glass, route, number, light,
     for (const y of [-.276, .043]) disc(steel, s*.56, y, 7.942, .027, .021);
     bar(rubber, [s*.292, -.043, 7.974], [s*.385, -.405, 7.974], .062);
   }
-  // Central inspection hatch, anti-climber and projecting coupler.
-  plate(rim, 0, .656, 7.9, 1.16, .705, .047);
-  plate(cream, 0, .656, 7.906, 1.126, .673, .038);
-  for (const [y, h] of [[.6, .32], [.83, .04]]) box(orange, 0, y, 7.916, 1.13, h, .014);
-  box(steel, 0, .923, 7.932, .193, .039, .04);
+  add(new THREE.PlaneGeometry(.49,.092),number,.896,.319,7.91);
+  box(steel,.297,1.04,8.052,.058,.141,.073,.012);
+  box(silver,.234,1.071,8.094,.183,.029,.038,.011);
+  for(const side of [-1,1]){
+    for(const dx of [.155,.216]) disc(silver,side*dx,-.158,8.14,.022,.015);
+    for(const y of [-.238,-.075]) disc(steel,side*.205,y,8.14,.016,.012);
+  }
   box(navy, 0, .103, 7.91, 2.88, .108, .108);
   box(rim, 0, .155, 7.963, 2.91, .037, .082);
   box(rubber, 0, -.174, 7.657, .842, .458, .488);
@@ -356,7 +396,7 @@ function roof({box, bar}, car) {
 
 // Shade the train inside each portal. The shared limit moves beyond the
 // entire route for a rider so the cabin stays visible through the join.
-function clipAtTunnelEnds(train, limit, sky, centers, interior) {
+function clipAtTunnelEnds(train, limit, sky, centers, interior, slide) {
   function clip(shader) {
     shader.uniforms.trackEnd = limit;
     shader.vertexShader = shader.vertexShader.replace('void main() {', `
@@ -378,18 +418,57 @@ function clipAtTunnelEnds(train, limit, sky, centers, interior) {
       gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.082, .078, .133), darkness);
       #include <fog_fragment>`);
   }
+  // Salt spray and vertical runoff follow the car, including the pocket
+  // doors. Sample in metres across the end plates and along both sides.
+  function exterior(shader) {
+    clip(shader);
+    shader.uniforms.grime=sky.uniforms.noiseMap;
+    shader.uniforms.portal=sky.uniforms.daylight;
+    shader.uniforms.bodyOrigin={value:train.position};
+    shader.fragmentShader='uniform sampler2D grime; uniform vec3 bodyOrigin, portal;\n'+
+      shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec3 coach=railPoint-bodyOrigin;
+        // Clear the three openings through the rounded shell and seal plates.
+        if(coach.z>-.34 && coach.z<-.045){
+          float x=abs(coach.x);
+          vec2 edge=vec2(min(x-.276,abs(x-.947)-.3965),abs(coach.y-1.8)-.56)+.076;
+          if(length(max(edge,0.))<.075) discard;
+        }
+        vec2 panel=vec2(coach.z+coach.x,coach.y);
+        float streak=texture2D(grime,panel*vec2(.83,.077)).r;
+        float fleck=texture2D(grime,panel*2.85).r;
+        float patina=texture2D(grime,panel*.23).r;
+        float dirt=(.17+.83*(1.-smoothstep(.1,1.35,coach.y)))*smoothstep(.35,.72,.53*streak+.47*fleck);
+        float joint=exp(-abs(coach.y-1.11)*17.)+exp(-abs(coach.y-2.8)*15.);
+        diffuseColor.rgb*=.89+.21*patina+.19*(fleck-.5);
+        diffuseColor.rgb*=1.-vec3(.25,.32,.38)*(dirt+joint*streak);
+        diffuseColor.rgb+=vec3(.014,.011,.008)*smoothstep(.65,.88,fleck)*(.18+joint);
+      `).replace('#include <opaque_fragment>',`
+        // The window frames remain visible from the seats. Inside the
+        // tunnel they catch cabin light, independent of the exterior sun.
+        float enclosed=smoothstep(.0,9.,abs(railPoint.z)-portal.x);
+        outgoingLight=mix(outgoingLight,diffuseColor.rgb*vec3(.33,.28,.29),enclosed);
+        #include <opaque_fragment>
+      `);
+  }
   function lightInterior(shader) {
     clip(shader);
-    cabinLighting(shader, train, sky, centers);
+    cabinLighting(shader, train, sky, centers, slide);
+  }
+  function lightFittings(shader) {
+    lightInterior(shader);
+    coachFinish(shader);
   }
   train.traverse(part => {
     // The original headlight material also lights the platform.
     if (part.isSprite) part.material = part.material.clone();
-    if (part.material) part.material.onBeforeCompile = clip;
+    const mat=part.material;
+    if (mat) mat.onBeforeCompile = mat.isMeshPhysicalMaterial || mat.isMeshPhongMaterial ? exterior : clip;
   });
   // Includes the material shared by the moving and fixed door linings.
   interior.traverse(part => {
-    if (part.material) part.material.onBeforeCompile = lightInterior;
+    if (part.material) part.material.onBeforeCompile = part.material.userData.coachFinish ? lightFittings : lightInterior;
   });
 }
 
@@ -399,10 +478,13 @@ export function makeTrain(scene, trackX, sky, limit) {
   scene.add(train);
   const metal = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 42, specular: 0x594c50 });
   const paint = enamel();
+  const windshield = glazing(sky,train);
+  Object.assign(windshield,{transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true});
   const finishes = {
+    windshield,
     glass: glazing(sky, train),
     route: sign('普通　アストラ', '#ffdda0', '#141421'),
-    light: new THREE.MeshBasicMaterial({ color: 0xfff6c7 }),
+    light: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff6c7).multiplyScalar(3.7) }),
     marker: new THREE.MeshBasicMaterial({ color: 0xa72e2d }),
   };
   const centers = [];
@@ -451,9 +533,9 @@ export function makeTrain(scene, trackX, sky, limit) {
   sidePanels(parts, 1, finishes.glass).leaf(0);
   parts.add(new THREE.PlaneGeometry(.76, 2.4).rotateY(-quarterTurn), lining, 1.563, 1.33, 0);
   parts.flush();
-  const interior = makeInteriors(centers, doorOffsets, lining);
-  train.add(interior);
-  const doors = createDoorways(scene, train, centers, doorOffsets, template, interior);
-  clipAtTunnelEnds(train, limit, sky, centers, interior);
+  const { interiors, rear } = makeInteriors(centers, doorOffsets, lining);
+  train.add(interiors);
+  const doors = createDoorways(scene, train, centers, doorOffsets, template, rear);
+  clipAtTunnelEnds(train, limit, sky, centers, interiors, doors.slide);
   return { train, doors };
 }

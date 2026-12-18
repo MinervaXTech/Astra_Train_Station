@@ -84,7 +84,7 @@ const skyColor = `
     color += bay * vec3(.23,.156,.043)*shafts*exp(-3.8*d);
     color += daylight.z * vec3(.48,.32,.18);
     if (bay < .5) {
-      vec3 air = mix(vec3(.98,.844,.704), vec3(.31,.55,.80), smoothstep(.0,.39,h));
+      vec3 air = mix(vec3(.99,.895,.816), vec3(.49,.67,.84), smoothstep(.0,.46,h));
       vec3 vapor = mix(vec3(.82,.82,.82), vec3(1.,.98,.92), edge);
       color = mix(air,vapor,cover*.61) + vec3(.5,.31,.18)*light*.39;
       color += vec3(1.,.84,.60)*exp(-18.*d);
@@ -135,17 +135,47 @@ const seaColor = `
     float roll = 0.;
     if (daylight.y < .5) {
       // Cool, translucent shallows, then sky colour at grazing angles.
-      water = mix(vec3(.13,.26,.39),vec3(.29,.47,.60),slope);
+      water = mix(vec3(.19,.32,.45),vec3(.37,.51,.62),slope);
       water += vec3(.025,.066,.07)*smoothstep(4.,22.,dist);
       water = mix(water,vec3(.40,.58,.73),smoothstep(13.,133.,dist));
       water = mix(water,vec3(.88,.82,.70),.54*smoothstep(110.,365.,dist));
       water = mix(water,vec3(.29,.43,.51),.55*shade*step(.0,horizon.x)*smoothstep(.0,.08,ridge));
-      water += vec3(.29,.21,.16)*light + vec3(.20,.16,.105)*glint;
+      // Reflect the lighthouse and rocky point by projecting the ray onto
+      // a vertical plane through the island. Wave normals break its outline.
+      vec2 island = vec2(47.,-35.)-cameraPosition.xz;
+      float depth = dot(bearing,island);
+      float offset = length(island-bearing*depth);
+      float rise = (depth-length(world.xz-cameraPosition.xz))*(-ray.y)
+                   + (ripple-.5)*3.5;
+      float along = offset+1.72*(crest-detail);
+      float bank = 5.4-.064*along*along + (swell-.5)*1.9;
+      float inFront = step(0.,depth)*smoothstep(-.4,.5,rise);
+      float reflection = (1.-smoothstep(bank-.55,bank+.55,rise))*inFront;
+      water = mix(water,vec3(.18,.26,.31),reflection*(.78-.39*slope));
+      float tower = (1.-smoothstep(.28,1.05,abs(along)))*smoothstep(4.6,5.7,rise)
+                  * (1.-smoothstep(10.8,12.1,rise))*inFront;
+      water = mix(water,vec3(.89,.79,.70),.39*tower);
+      // Break up the reflection of the moored hulls below the waterline.
+      for(int i=0;i<4;i++){
+        vec2 anchor = i==0 ? vec2(38.,-18.) : i==1 ? vec2(54.,16.)
+                     : i==2 ? vec2(78.,6.) : vec2(42.,42.);
+        vec2 delta=anchor-p;
+        float beyond=dot(delta,bearing);
+        float side=length(delta-bearing*beyond)+.82*(detail-crest);
+        float band=smoothstep(-.4,.8,beyond)*(1.-smoothstep(.23,.71,beyond*(-ray.y)));
+        float hull=(1.-smoothstep(1.4,2.55,side))*band;
+        water=mix(water,mix(vec3(.11,.22,.26),vec3(.88,.85,.77),light),hull*.75);
+      }
+      // Fade unresolved crests before they form stripes at the horizon.
+      float resolved = 1.-smoothstep(39.,100.,dist);
+      water = mix(vec3(.48,.59,.69)+.063*(swell-.5),water,.36+.64*resolved);
+      water += vec3(.21,.19,.17)*(light+.82*glint)*resolved;
 
       // A broad apricot reflection with a narrower broken path of gold below the sun.
       float path = exp((facing-1.)*118.);
-      water += vec3(.125,.085,.056)*glow*(.24+slope);
-      water += vec3(.89,.62,.23)*path*(.08+1.2*smoothstep(.53,.72,ripple+.046*sin(dot(p,vec2(2.,-3.))+seconds*1.7)));
+      water += vec3(.125,.085,.056)*glow*(.24+slope*resolved);
+      float sparkle = smoothstep(.6,.8,ripple+.067*sin(dot(p,vec2(2.,-3.))+seconds*1.7));
+      water += vec3(1.,.78,.54)*path*mix(.16,.05+1.19*sparkle,resolved)*(1.-reflection);
     } else {
       // Violet troughs and broken metallic highlights. Filter the distant
       // glitter into a steady glow as wavelengths become subpixel.
@@ -178,6 +208,13 @@ const seaColor = `
     float wash = smoothstep(.16,.6,surf)*(1.-smoothstep(.69,.94,surf));
     vec3 foam = mix(vec3(.53,.84,.95),vec3(1.,.96,.8),glow);
     water += smoothstep(.01,.19,shoal)*daylight.y*foam*(.46*wash + .48*(1.-smoothstep(.0,.066,abs(surf-.34))));
+    if(daylight.y < .5) {
+      float reach = smoothstep(.04,.48,shoal);
+      float broken = smoothstep(.33,.71,detail*.57+crest*.43);
+      float lace = 1.-smoothstep(.006,.064,abs(surf-.31));
+      water = mix(water,vec3(.11,.24,.27),reach*(.57-.31*broken));
+      water += vec3(.92,.96,1.)*(.36*wash+.45*lace)*(.22+.78*broken)*reach;
+    }
     return water;
   }`;
 
@@ -203,17 +240,16 @@ const displaceSea = `
 `;
 
 // These shaders specify the sunset palette directly in display space.
-function atmosphere(scene, sun, rockMap, skyline) {
+function atmosphere(scene, sun, rockMap, skyline, noiseMap) {
   const seconds = { value: 0 };
   const landscape = { value: new THREE.Matrix3() };
   const uniforms = {
     landscape, daylight: { value: new THREE.Vector3() },
-    sun: { value: sun.clone() }, noiseMap: { value: weatherMap() },
+    sun: { value: sun.clone() }, noiseMap: { value: noiseMap },
   };
-  const stationBounds = new THREE.Vector4(0,-32,48,64);
   const water = {
     ...uniforms, seconds, rockMap: { value: rockMap },
-    shoalBounds: { value: stationBounds }, skyline: { value: skyline },
+    shoalBounds: { value: bayBounds }, skyline: { value: skyline },
   };
   for (const sky of [true, false]) {
     const geometry = sky ? new THREE.SphereGeometry(480, 48, 32) : seaSurface();
@@ -238,6 +274,8 @@ function atmosphere(scene, sun, rockMap, skyline) {
         void main(){
           vec3 ray = normalize(world-cameraPosition);
           gl_FragColor = vec4(${sky ? 'sky' : 'sea'}(ray),1.);
+        gl_FragColor = sRGBTransferEOTF(gl_FragColor);
+        #include <colorspace_fragment>
         }`,
     }));
     if (!sky) {
@@ -257,7 +295,7 @@ function atmosphere(scene, sun, rockMap, skyline) {
     setSeaView(coast) {
       water.rockMap.value = coast ? coast.rockMap : rockMap;
       water.skyline.value = coast ? coast.skyline : skyline;
-      water.shoalBounds.value = coast ? coast.bounds : stationBounds;
+      water.shoalBounds.value = coast ? coast.bounds : bayBounds;
       if (coast) {
         // Invert the shoreline's translation and yaw for the ocean shader.
         const { x, z } = coast.position;
@@ -272,10 +310,14 @@ function atmosphere(scene, sun, rockMap, skyline) {
   };
 }
 
+const dayHaze=0xd6d5ce;
+
 export function headland(scene, start, end, radius, height, color, random, profile, skyline, hazeColor=0xffaea0) {
   const points = [], faces = [], colors = [];
   const ridgeColor = new THREE.Color(color);
-  const haze = ridgeColor.clone().lerp(new THREE.Color(hazeColor), radius>200 ? .46 : .33);
+  const station = hazeColor===dayHaze;
+  if(station) ridgeColor.lerp(new THREE.Color(0xadbcd1),radius>200 ? .39 : .09);
+  const haze = ridgeColor.clone().lerp(new THREE.Color(hazeColor), station ? .25 : radius>200 ? .46 : .33);
   let variation = 0;
   for (let i = 0; i <= 160; i++) {
     const t = i / 160, angle = start + t * (end - start);
@@ -296,6 +338,10 @@ export function headland(scene, start, end, radius, height, color, random, profi
       const top = ridgeColor.clone().lerp(haze,1-Math.min(1,ridge*1.8));
       // Pale sunward flanks separate the overlapping folds at a distance.
       if (radius > 200) top.lerp(haze, .18*(1+Math.sin(t*23+variation*9)));
+      if(station){
+        const folds=Math.sin(53*t+variation*12)*.057+Math.cos(98*t)*.026+variation*.52;
+        top.multiplyScalar(.88+folds);
+      }
       colors.push(...haze.toArray(),...top.toArray());
     } else {
       ridge = Math.sin(Math.PI*t) * (.65 + .18*Math.sin(17*t) + .1*Math.cos(35*t) + variation);
@@ -314,27 +360,34 @@ export function headland(scene, start, end, radius, height, color, random, profi
 }
 
 export function createCoast(scene, station) {
-  const sun = new THREE.Vector3(1, .508, -.89).normalize();
-  const rockMap = shoals(station, randomSource(402));
+  const sun = new THREE.Vector3(1, .435, -.596).normalize();
+  const noiseMap = weatherMap();
+  const rockMap = shoals(station, randomSource(402), noiseMap);
   const skyline = new Uint8Array(384);
 
   const random = randomSource(107);
   const headlands = new THREE.Group();
   station.add(headlands);
   headland(headlands, -.94, .017, 131, 14, 0xa4b3b5, random);
-  headland(headlands, .11, 1.69, 219, 38, 0x8094a3, random,
-    [0,.07,.16,.39,.35,.5,.66,.85,.97,.96,.72,.51,.39,.21,.13,.05,0], skyline, 0xd6d5ce);
-  headland(headlands, 1.04, 2.69, 193, 25, 0x7e939d, random,
-    [0,.19,.24,.36,.63,.71,.63,.8,.98,.91,.78,.52,.46,.52,.58,.32,.16,.14,.05,0], skyline, 0xd6d5ce);
+  headland(headlands, .11, 1.69, 219, 29, 0x8094a3, random,
+    [0,.07,.16,.39,.35,.5,.66,.85,.97,.96,.72,.51,.39,.21,.13,.05,0], skyline, dayHaze);
+  headland(headlands, 1.04, 2.69, 193, 22, 0x7e939d, random,
+    [0,.19,.24,.36,.63,.71,.63,.8,.98,.91,.78,.52,.46,.52,.58,.32,.16,.14,.05,0], skyline, dayHaze);
   headland(headlands, 2.3, 6.19, 92, 17, 0x87999a, random);
 
   // Overlapping ridges at different distances leave stretches of open horizon.
-  headland(headlands, .32, .92, 128, 12, 0x57787b, random,
-    [0,.1,.19,.24,.57,.91,1,.91,.54,.49,.28,.37,.2,.06,0], skyline, 0xd6d5ce);
+  headland(headlands, .32, .92, 128, 10, 0x57787b, random,
+    [0,.1,.19,.24,.57,.91,1,.91,.54,.49,.28,.37,.2,.06,0], skyline, dayHaze);
   headland(headlands, 1.36, 1.86, 128, 9, 0x546f78, random,
-    [0,.13,.24,.44,.47,.64,.87,.93,.74,.83,.7,.4,.28,.31,.22,.12,.05,0], skyline, 0xd6d5ce);
+    [0,.13,.24,.44,.47,.64,.87,.93,.74,.83,.7,.4,.28,.31,.22,.12,.05,0], skyline, dayHaze);
   headland(headlands, 2.03, 2.23, 128, 5, 0x648488, random,
-    [0,.11,.22,.35,.74,1,.78,.47,.43,.23,.14,0], skyline, 0xd6d5ce);
+    [0,.11,.22,.35,.74,1,.78,.47,.43,.23,.14,0], skyline, dayHaze);
+
+  const spurs=randomSource(716);
+  headland(headlands,.48,1.56,166,15,0x627a8b,spurs,
+    [0,.21,.44,.52,.51,.72,.83,.78,.62,.65,.42,.47,.52,.33,.29,.08,0],skyline,dayHaze);
+  headland(headlands,1.05,1.95,276,39,0x91a1b8,spurs,
+    [0,.23,.55,.54,.63,.84,1,.93,.71,.79,.77,.56,.44,.46,.32,.22,0],skyline,dayHaze);
 
   // Interpolate empty bins between angular samples so the reflection is
   // continuous where the far mountains cover a wide part of the bay.
@@ -348,11 +401,36 @@ export function createCoast(scene, station) {
     }
     i=end;
   }
-  const sky = atmosphere(scene, sun, rockMap, linearMap(skyline,skyline.length,1));
-  scene.fog = new THREE.FogExp2(0xd8d9d4, .013);
-  const bounce = new THREE.HemisphereLight(0xcbd9ef, 0xe4cfb6, 1.55);
+  // Reuse the weather field for lit spurs and tree cover, with a longer
+  // wavelength and less contrast on the far side of the strait.
+  for(const hill of headlands.children) {
+    hill.material.onBeforeCompile=shader=>{
+      shader.uniforms.terrain={value:noiseMap};
+      const coord='varying vec3 ridgePoint;\n';
+      shader.vertexShader=coord+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nridgePoint=position;');
+      shader.fragmentShader=coord+'uniform sampler2D terrain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float radius=length(ridgePoint.xz);
+        // Unwrap the arc before sampling so no view stretches the texture edge-on.
+        vec2 slope=vec2(radius*atan(ridgePoint.z,ridgePoint.x),ridgePoint.y);
+        slope.x+=slope.y*.28+radius;
+        slope.y+=texture2D(terrain,slope*.014).r*2.;
+        float folds=texture2D(terrain,slope*.012).r;
+        float trees=texture2D(terrain,slope*.18).r;
+        float air=smoothstep(110.,270.,radius);
+        float shade=(folds-.5)*.33+(trees-.5)*.29;
+        diffuseColor.rgb *= 1.+shade*(1.-.7*air);
+        float mist=exp(-.127*max(0.,ridgePoint.y+2.65));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.59,.64,.72),mist*air*.34);
+      `);
+    };
+  }
+  const sky = atmosphere(scene, sun, rockMap, linearMap(skyline,skyline.length,1),noiseMap);
+  scene.fog = new THREE.FogExp2(0xc9d1df, .0095);
+  const bounce = new THREE.HemisphereLight(0xcbd9ef, 0xf0d7b9, 1.55);
   scene.add(bounce);
-  const sunset = new THREE.DirectionalLight(0xffd6a7, 6.55);
+  const sunset = new THREE.DirectionalLight(0xffd2a2, 6.55);
   sunset.target.position.set(0, 1, 0);
   // Light from the seaward limb of the low sun.
   sunset.position.copy(sunset.target.position).addScaledVector(sun, 80);
@@ -366,7 +444,7 @@ export function createCoast(scene, station) {
   shadow.mapSize.set(4096, 1024);
   shadow.bias = -.000035;
   shadow.normalBias = .009;
-  shadow.radius = 1.56;
+  shadow.radius = 2.15;
   scene.add(sunset, sunset.target);
   const dayFog=scene.fog.color.clone(), eveningFog=new THREE.Color(0xffb093);
   let atSea = false;
@@ -374,13 +452,13 @@ export function createCoast(scene, station) {
     sky.setSeaView(coast);
     const evening=coast ? 1 : THREE.MathUtils.smoothstep(tunnelDepth,0,12);
     scene.fog.color.lerpColors(dayFog,eveningFog,evening);
-    scene.fog.density=.013+.004*evening;
+    scene.fog.density=.0095+.0075*evening;
     if (atSea === !!coast) return;
     atSea = !!coast;
     bounce.color.set(atSea ? 0xffe2ff : 0xcbd9ef);
-    bounce.groundColor.set(atSea ? 0xbfb5f0 : 0xe4cfb6);
+    bounce.groundColor.set(atSea ? 0xbfb5f0 : 0xf0d7b9);
     bounce.intensity = atSea ? 1.25 : 1.55;
-    sunset.color.set(atSea ? 0xffb566 : 0xffd6a7);
+    sunset.color.set(atSea ? 0xffb566 : 0xffd2a2);
     sunset.intensity = atSea ? 6.3 : 6.55;
     sunset.position.copy(sunset.target.position).addScaledVector(
       atSea ? new THREE.Vector3(.106,.204,-1).normalize() : sun, 80);
@@ -389,13 +467,32 @@ export function createCoast(scene, station) {
 
 }
 
-function shoals(scene, random) {
-  const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(),
-    new THREE.MeshPhongMaterial({ color: 0x524757, flatShading: true }), 72);
-  // Store the distance to the closest rock edge over the 48 × 64 shoal area.
+const bayBounds=new THREE.Vector4(0,-50,64,90);
+function shoals(scene, random, grain) {
+  const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,1),
+    new THREE.MeshPhongMaterial({ color: 0x797571, flatShading: true, shininess:7 }), 72);
+  // Store the distance to the closest rock edge including the lighthouse shore.
   const scale = 8;
-  const foam = foamMap(new THREE.Vector4(0,-32,48,64), scale);
+  const foam = foamMap(bayBounds, scale);
+  for(let j=0;j<32;j++) {
+    const a=2*Math.PI*j/32;
+    foam.add(47+8.6*Math.sin(a),-35+5.65*Math.cos(a),2.25);
+  }
   const item = new THREE.Object3D();
+  const tint = new THREE.Color();
+  rocks.material.onBeforeCompile=shader=>{
+    shader.uniforms.stone={value:grain};
+    const varying='varying vec3 stonePoint;\n';
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nstonePoint=(instanceMatrix*vec4(position,1.)).xyz;');
+    shader.fragmentShader=varying+'uniform sampler2D stone;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 seam=stonePoint.xz+stonePoint.y*vec2(.62,1.63);
+      float veins=texture2D(stone,seam*.48).r;
+      float wet=smoothstep(-2.59,-2.31,stonePoint.y+veins*.21);
+      diffuseColor.rgb *= (.44+.69*wet)*(.46+veins);
+    `);
+  };
   for (let i = 0; i < rocks.count; i++) {
     const [x,z] = [[19,5],[15,24],[34,-21],[10,-5]][i%4];
     const a = random()*6.28, r = random()*5;
@@ -405,6 +502,7 @@ function shoals(scene, random) {
     item.rotation.set(random()*.3,a,random()*.4);
     item.updateMatrix();
     rocks.setMatrixAt(i,item.matrix);
+    rocks.setColorAt(i,tint.setScalar(.53+.46*Math.sin(i*1.63)**2));
     foam.add(item.position.x, item.position.z, size);
   }
   scene.add(rocks);

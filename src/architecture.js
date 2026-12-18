@@ -41,7 +41,7 @@ function finishes() {
     rubber:finish(.9,.01),
     glass:gateGlass(),
     skylight:finish(.12,.45,{transparent:true,depthWrite:false,opacity:.39,envMapIntensity:1.15}),
-    lamp:new THREE.MeshBasicMaterial({toneMapped:false}),
+    lamp:new THREE.MeshBasicMaterial({toneMapped:false,color:new THREE.Color().setScalar(1.68)}),
   };
 }
 
@@ -66,6 +66,8 @@ function builder(scene,finish) {
   const zinc=finish.alloy.clone();
   zinc.vertexColors=true;
   const pipe=new THREE.CylinderGeometry(.5,.5,1,10);
+  // Taper from the branch union to the tip. Forks and foliage hide the ends.
+  const limb=new THREE.CylinderGeometry(.29,.56,1,5,1,true);
   const part=new THREE.Object3D();
   const up=new THREE.Vector3(0,1,0);
   function add(geometry,material,color,motion) {
@@ -75,10 +77,10 @@ function builder(scene,finish) {
     part.updateMatrix();
     batch.get(geometry).push({matrix:part.matrix.clone(),color,motion});
   }
-  function box(x,y,z,w,h,d,color,mat=finish.paint,angle=0,motion=null,rounded=false) {
+  function box(x,y,z,w,h,d,color,mat=finish.paint,angle=0,motion=null,rounded=false,yaw=0) {
     part.position.set(x,y,z);
     part.scale.set(w,h,d);
-    part.rotation.set(0,0,angle);
+    part.rotation.set(0,yaw,angle,"YXZ");
     add(mat===finish.cedar && y<1 ? slat : rounded ? round : solid,mat,color,motion);
   }
   function line(a,b,w,d,color,mat=finish.paint,cylinder=false) {
@@ -86,7 +88,7 @@ function builder(scene,finish) {
     part.position.lerpVectors(a,b,.5);
     part.scale.set(w,delta.length(),d);
     part.quaternion.setFromUnitVectors(up,delta.normalize());
-    add(cylinder ? pipe : solid,mat,color);
+    add(cylinder===true ? pipe : cylinder || solid,mat,color);
   }
   function bolt(x,y,z,axis,size=.04) {
     part.quaternion.setFromUnitVectors(up,axis);
@@ -114,7 +116,8 @@ function builder(scene,finish) {
       scene.add(mesh);
     }
   }
-  return {box,face,line,bolt,flush,...finish};
+  const branch=(a,c,w,color)=>line(a,c,w,w,color,finish.paint,limb);
+  return {box,face,line,branch,bolt,flush,...finish};
 }
 
 const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -210,12 +213,24 @@ function canopy(b,signs,solid) {
     const x=.47+.065*i;
     line(anchor(x,-30,-.38),anchor(x,30,-.38),.042,.042,iron,alloy,true);
   }
-  for(let z=-29;z<30;z+=3) box(.57,height(.57)-.42,z,.34,.03,.05,trim);
+  for(let z=-29;z<30;z+=3) {
+    const y=height(.57)-.42;
+    box(.57,y,z,.34,.03,.05,trim);
+    for(const x of [.416,.725]){
+      box(x,y+.18,z,.023,.36,.044,iron,alloy);
+      b.bolt(x,y-.017,z,vec(0,-1,0),.023);
+    }
+  }
   for(const px of [-.78,2.96]) for(let z=-27.5;z<30;z+=3) {
     const y=height(px);
     for(const dz of [-.69,.69]) box(px,y-.184,z+dz,.028,.29,.038,iron);
     box(px,y-.34,z,.245,.091,1.83,frame,alloy);
     box(px,y-.389,z,.22,.015,1.77,ivory);
+    for(const side of [-1,1]){
+      box(px+side*.116,y-.383,z,.024,.061,1.81,silver,alloy);
+      box(px,y-.407,z+side*.863,.21,.071,.057,frame);
+      b.bolt(px,y-.445,z+side*.863,vec(0,-1,0),.025);
+    }
     for(const dx of [-.05,.05])
       line(vec(px+dx,y-.42,z-.851),vec(px+dx,y-.42,z+.851),.042,.042,0xfffae8,lamp,true);
   }
@@ -251,6 +266,10 @@ function hanging(b,x,y,z,w,h,material) {
   for(const s of [-1,1]) {
     b.box(x+s*w*.37,(y+3.72+h/2)/2,z,.036,3.72-y-h/2,.036,dark);
     b.face(x,y,z+s*.091,w,h,material,s===1?0:Math.PI);
+    b.box(x+s*w*.37,y+h/2+.09,z,.088,.072,.08,iron,b.alloy);
+    b.box(x+s*(w/2+.017),y,z,.037,h+.06,.191,frame,b.alloy);
+    for(const d of [-1,1]) b.bolt(x+s*(w/2+.017),y+d*(h/2-.04),z+.097,vec(0,0,1),.017);
+    b.box(x,y+s*(h/2+.013),z+.093,w,.021,.025,iron,b.alloy);
   }
   b.box(x,y,z,w+.074,h+.075,.18,dark,undefined,0,null,true);
   b.box(x,y+h/2+.046,z,w+.08,.029,.192,silver,b.alloy);
@@ -354,7 +373,14 @@ function platformGates(b,signs,doors,train,contact) {
   // The fixed section ahead of the cab sits outboard of the walking limit.
   for(let z=18;z<30;z+=2) {
     box(-3.55,.45,z+.13,.096,.9,.26,ivory,undefined,0,null,true);
+    contact(-3.55,z+.13,.1,.27);
     box(-3.55,.91,z+.13,.101,.037,.263,silver,alloy);
+    for(const dz of [-.094,.094]){
+      b.bolt(-3.5,.852,z+.13+dz,vec(1,0,0),.015);
+      b.bolt(-3.5,.172,z+.13+dz,vec(1,0,0),.015);
+    }
+    box(-3.496,.297,z+.13,.015,.09,.174,iron,alloy);
+    for(let j=0;j<4;j++) box(-3.487,.267+j*.02,z+.13,.014,.01,.16,ivory);
     box(-3.55,.064,z+.13,.102,.128,.27,iron,alloy);
     box(-3.5,.73,z+.13,.015,.156,.051,black);
     box(-3.50,.48,z+.13,.012,.16,.256,teal);
@@ -391,7 +417,7 @@ export function architecture(scene,doors,train,shelter,contact) {
   for(const z of [-25.96,-13.95,4.02,21.98]) {
     bench(b,2.21,z);
     solid(2.21,z,.61,2.47,false);
-    for(const dz of [-.88,.88]) contact(2.21,z+dz,.58,.08);
+    for(const dz of [-.88,.88]) contact(2.21,z+dz,.58,.108);
   }
   caseDisplay(b,1.34,-7.86,poster);
   solid(1.34,-7.86,.29,1.89);

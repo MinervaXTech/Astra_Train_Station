@@ -23,13 +23,13 @@ export function gateGlass() {
         vec3 eye = normalize(world-cameraPosition);
         vec3 ray = reflect(eye,outward);
         float incidence = abs(dot(eye,outward));
-        float fresnel = .126+.76*pow(1.-incidence,3.);
+        float fresnel = .11+.66*pow(1.-incidence,3.);
         float rim = 1.-smoothstep(0.,.024,min(min(panel.x,1.-panel.x),min(panel.y,1.-panel.y)));
         // Correct the reflected floor and ceiling for the height of the pane.
         float level = ray.y>0. ? 3.78 : 0.;
         ray.y *= (level-.65)/(level-world.y);
         vec3 reflection = textureCube(station,normalize(ray)).rgb;
-        float tint = .135+.24*rim+.055*(1.-incidence);
+        float tint = .089+.24*rim+.055*(1.-incidence);
         float alpha = fresnel+tint*(1.-fresnel);
         gl_FragColor = vec4(mix(vec3(.036,.12,.126),reflection,fresnel/alpha),alpha);
         #include <tonemapping_fragment>
@@ -39,7 +39,7 @@ export function gateGlass() {
 }
 
 export function reflectPlatform(renderer,scene,glass,train) {
-  const target = new THREE.WebGLCubeRenderTarget(256,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
+  const target = new THREE.WebGLCubeRenderTarget(512,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
   const camera = new THREE.CubeCamera(.09,220,target);
   camera.position.set(-3.19,.65,15.3);
   const parked=train.visible;
@@ -48,5 +48,13 @@ export function reflectPlatform(renderer,scene,glass,train) {
   glass.visible = true;
   train.visible = parked;
   glass.uniforms.station.value = target.texture;
+  train.traverse(part=>{
+    if(part.material?.isMeshPhysicalMaterial){
+      part.material.envMap=target.texture;
+      part.material.envMapIntensity=.42;
+    }
+    const probe=part.material?.uniforms?.station;
+    if(probe) probe.value=target.texture;
+  });
   renderer.shadowMap.needsUpdate = true;
 }
