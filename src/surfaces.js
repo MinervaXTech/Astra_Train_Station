@@ -92,8 +92,9 @@ export function cedar() {
       if(z< -26.) beam=abs(z+28.45);
       float edge=smoothstep(1.1,3.65,abs(x));
       float strip=exp(-5.*abs(x+1.775));
-      float visibility=.89+.47*edge+.26*strip-.45*exp(-4.*beam);
-      diffuseColor.rgb *= visibility;
+      float visibility=.78+.64*edge+.38*strip-.51*exp(-4.*beam);
+      float conduit=exp(-5.*abs(x-.57));
+      diffuseColor.rgb *= visibility*(1.-.32*conduit);
     }
   `);
 }
@@ -113,8 +114,8 @@ export function paving() {
     const seam = Math.max(0,1-joint*1.1);
     const dust = Math.max(0,1-joint*.09);
     p[i] = 164+grain*36-voids*100-chip*57-seam*94;
-    p[i+1] = 137+135*mottling+53*grain+55*dust;
-    p[i+2] = 184+grain*76+mottling*77-voids*138-dust*32+chip*24-seam*145;
+    p[i+1] = 107+157*mottling+53*grain+55*dust;
+    p[i+2] = 198+grain*76+mottling*146-voids*138-dust*32+chip*24-seam*145;
   },0xc5bdaf,.68);
   stone.map.repeat.set(2,60/3.6);
   return stone;
@@ -133,11 +134,12 @@ export function enamel() {
       const edge=Math.min(x%192,191-x%192);
       const d=drip(u,v), g=grit(u,v), m=patch(u,v);
       const foot=THREE.MathUtils.clamp(1-(.926-v)*6,0,1);
-      const rust=foot**2*.77 + .56*m + .6*g + .45*d + (edge<12 ? .22 : 0);
+      const seam=Math.exp(-Math.abs(v-.325)*47);
+      const rust=foot**2*.81+.58*m+.64*g+.49*d+(edge<12 ? .36 : 0)+seam*.41;
       const f=(random()-.5)*18+g*17+m*13+haze(u,v)*23+d*(6+23*foot)
         -foot*31-30*Math.exp(-v*11)-28*Math.exp(-Math.abs(v-.325)*90)
         -28*Math.exp(-edge*.083)+9*Math.cos(u*25.13);
-      const oxide=THREE.MathUtils.clamp((rust-.75)*6,0,1);
+      const oxide=THREE.MathUtils.clamp((rust-.705)*6,0,1);
       p[i]=149+f-oxide*12;
       p[i+1]=178+f-oxide*99;
       p[i+2]=156+f-oxide*109;
@@ -177,7 +179,8 @@ export function castStone() {
     const pore=grain<-.55?67:0;
     p[i]=157+grain*57-pore;
     p[i+1]=195+25*grain;
-    p[i+2]=192+grain*61-pore+r*32+tide(u,v)*46-wear*111;
+    const oxide=Math.max(0,1-v*5+tide(u,v)*.69+r*.81);
+    p[i+2]=195+grain*64-pore+r*58+tide(u,v)*77-wear*142-oxide*148;
   },0xd3cabd,.69,`
     vMapUv.x += fract(float(gl_InstanceID)*.381966);
   `);

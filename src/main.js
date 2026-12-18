@@ -1,3 +1,4 @@
+import { createOptics } from './optics.js';
 import { reflectPlatform } from './glass.js';
 import * as THREE from 'three';
 import { setupSound } from './sound.js';
@@ -15,7 +16,7 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true,
 });
 
-// Tone-map the lit platform. The ride shaders supply their own display colors.
+// Tone-map the whole view once, after the lighting passes.
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.06;
 
@@ -53,7 +54,7 @@ function tuneResolution(seconds) {
   }
 }
 
-const { platform, train, shelter, doors, route, glass } = createStation(scene);
+const { platform, train, shelter, doors, route, glass, daylight } = createStation(scene);
 // The cabin and tunnel use hand-authored display-space illumination.
 // Keep the shader variant constant across both hidden origin changes.
 scene.traverse(object => {
@@ -61,6 +62,7 @@ scene.traverse(object => {
 });
 
 reflectPlatform(renderer,scene,glass,train);
+const renderScene = createOptics(renderer,scene,camera,daylight);
 
 // Leave room for the player's body on both sides of each boundary.
 const radius = 0.4;
@@ -108,9 +110,8 @@ function crossingDoor() {
 }
 
 function passage(z) {
-  if (trainState !== 'parked') return;
-  return doors.entrances.find(door =>
-    door.open && door.progress === 1 && z >= door.z-gap && z <= door.z+gap);
+  if (trainState !== 'parked' || !doors.open) return;
+  return doors.entrances.find(door => z >= door.z-gap && z <= door.z+gap);
 }
 
 // Leave the standing position in the aisle as the safe destination for F.
@@ -148,7 +149,6 @@ const trip = document.querySelector('#trip');
 const seatHint = document.querySelector('#seat-hint');
 const seatAction = seatHint.querySelector('span');
 const doorHint = document.querySelector('#door-hint');
-const doorKey = doorHint.querySelector('kbd');
 const doorAction = doorHint.querySelector('span');
 const boardingHint = doorHint.querySelector('small');
 let nearbyDoor;
@@ -176,8 +176,13 @@ function showInput() {
     : freeLook ? 'Move to look · Esc to release · WASD to walk'
     : 'Click or drag to look · WASD to walk';
   const walk = seat ? hint.replace('WASD to walk', 'Seated') : held.size ? [...held].join(' + ') : hint;
-  const action = passenger ? ' · Car ' + carNumber() + (trainState === 'parked' ? ' · T to ride' : '')
-    : trainState === 'parked' ? ' · T to depart' : '';
+  let action = passenger ? ' · Car ' + carNumber() : '';
+  if (trainState === 'parked') {
+    if (!passenger) action += ' · T to depart';
+    else if (!crossingDoor()) {
+      action += doors.opening ? ' · E to close all doors' : ' · E to reopen · T to ride';
+    }
+  }
   input.textContent = walk + action;
 }
 
@@ -267,6 +272,10 @@ window.addEventListener('keydown', event => {
       warn('Step fully inside or onto the platform');
       return;
     }
+    if (passenger && doors.opening) {
+      warn('Press E to close all doors before departure');
+      return;
+    }
     if (!passenger && !pathClear()) return;
     warning.hidden = true;
     doors.closeAll();
@@ -278,12 +287,15 @@ window.addEventListener('keydown', event => {
     return;
   }
   if (event.code === 'KeyE' || event.key.toLowerCase() === 'e') {
-    if (seat || trainState !== 'parked' || !nearbyDoor) return;
+    if (trainState !== 'parked' || !passenger) return;
     if (crossingDoor()) {
       warn('Step clear of the doorway to close it');
       return;
     }
-    nearbyDoor.open = !nearbyDoor.open;
+    warning.hidden = true;
+    if (doors.opening) doors.closeAll();
+    else doors.openAll();
+    showInput();
     return;
   }
   const key = movementKey(event);
@@ -386,7 +398,6 @@ function warn(message) {
   doorHint.hidden = true;
   warningTimer = setTimeout(() => {
     warning.hidden = true;
-    doorHint.hidden = !nearbyDoor;
   }, 2200);
 }
 
@@ -409,6 +420,7 @@ let travelTime = 0;
 
 function stopTrain() {
   trainState = 'parked';
+  doors.openAll();
   trainBounds.copy(parkedBounds);
   trip.hidden = true;
   showInput();
@@ -471,7 +483,7 @@ function drawRide() {
   camera.position.x += amount*(.009*Math.sin(2.3*t) + .002*Math.sin(14*t));
   camera.position.y += amount*(.005*Math.sin(4.4*t) + .0018*Math.sin(22*t));
   camera.rotation.z = amount*(.0028*Math.sin(2.3*t+.7) + .0005*Math.sin(11*t));
-  renderer.render(scene, camera);
+  renderScene();
   camera.rotation.z = 0;
   camera.position.copy(eye);
 }
@@ -499,14 +511,15 @@ function frame(time) {
     // Check collisions at least once per player radius, even at high speed.
     const steps = Math.max(1, Math.ceil(speed * seconds / radius));
     const previousCar = carNumber();
+    const wasCrossing = crossingDoor();
     // Use a walking pace in the narrow aisle and when lining up with an open door.
     for (let i = 0; i < steps; i++) {
-      const liningUp = nearbyDoor?.open && camera.position.x < -1;
+      const liningUp = nearbyDoor && doors.open && Math.abs(direction.x) > .5 && camera.position.x < -1;
       const distance = (passenger || liningUp ? 3 : speed) * seconds / steps;
       moveAlong('x', direction.x * distance);
       moveAlong('z', direction.z * distance);
     }
-    if (previousCar !== carNumber()) showInput();
+    if (previousCar !== carNumber() || wasCrossing !== crossingDoor()) showInput();
   }
 
   const targetFov = passenger ? 64 : 62;
@@ -526,30 +539,26 @@ function frame(time) {
   seatHint.hidden = !seat && !canSit;
   const action = seat?.seated ? 'Stand' : 'Sit by window';
   if (seatAction.textContent !== action) seatAction.textContent = action;
-  if (nextDoor !== nearbyDoor) {
-    if (nextDoor) warning.hidden = true;
-    nearbyDoor = nextDoor;
-    doorHint.hidden = !nearbyDoor;
+  nearbyDoor = nextDoor;
+  if (trainState === 'parked') {
+    const status = doors.open ? 'All doors open' : doors.closed ? 'All doors closed'
+      : doors.opening ? 'Opening doors' : 'Closing doors';
+    if (trip.textContent !== status) trip.textContent = status;
+    trip.hidden = false;
   }
-  if (nearbyDoor) {
-    const crossing = crossingDoor();
-    doorKey.hidden = crossing;
-    const action = crossing ? 'Walk through' : nearbyDoor.open ? 'Close door' : 'Open door';
+  doorHint.hidden = !nearbyDoor || !warning.hidden || !doors.open || !!seat;
+  if (!doorHint.hidden) {
+    const z = passenger ? passenger.z : camera.position.z - train.position.z;
+    const action = crossingDoor() ? 'Walk through' : !passage(z) ? 'Line up with door'
+      : passenger ? 'Walk out' : 'Walk in';
     if (doorAction.textContent !== action) doorAction.textContent = action;
-    let hint = '';
-    if (!crossing) {
-      hint = ' · Car ' + nearbyDoor.car;
-      if (nearbyDoor.open && nearbyDoor.progress === 1) {
-        const z = passenger ? passenger.z : camera.position.z - train.position.z;
-        hint = passage(z) ? (passenger ? ' · Walk out' : ' · Walk in') : ' · Line up with door';
-      }
-    }
+    const hint = ' · Car ' + nearbyDoor.car;
     if (boardingHint.textContent !== hint) boardingHint.textContent = hint;
   }
   route.setView(!!passenger && trainState === 'riding', camera.position.z);
   document.body.classList.toggle('riding', !!seat?.seated && trainState === 'riding' && time > controlsUntil);
   if (passenger && trainState === 'riding' && !reducedMotion.matches) drawRide();
-  else renderer.render(scene, camera);
+  else renderScene();
 }
 
 // Optional local preview link. Use the normal seat and aisle so F, T and
@@ -587,9 +596,13 @@ if (location.hash === '#pillar') {
   camera.position.set(.07,1.54,27.33);
   camera.rotation.set(-.395,-.67,0,'YXZ');
 }
-if (location.hash === '#arrival') {
-  camera.position.set(-1.7,1.54,20.4);
-  camera.rotation.set(-.066,.286,0,'YXZ');
+if (location.hash === '#arrival' || location.hash === '#bay-arrival') {
+  if (location.hash === '#bay-arrival') {
+    camera.rotation.set(-.026,-.145,0,'YXZ');
+  } else {
+    camera.position.set(-1.7,1.54,20.4);
+    camera.rotation.set(-.066,.286,0,'YXZ');
+  }
   trainState='closing';
   trip.hidden=false;
   updateTrain(0);
@@ -597,4 +610,21 @@ if (location.hash === '#arrival') {
   showInput();
 }
 
+// The ordinary start is already at the platform. Moving preview links
+// keep the doors locked until the same stop as a full round trip.
+if (location.hash === '#open-aisle') {
+  passenger = new THREE.Vector3(-.154, 1.54, frontStop);
+  camera.rotation.set(-.17,.043,0,'YXZ');
+  placePassengerCamera();
+  doors.openAll();
+  showInput();
+} else if (location.hash === '#aisle') {
+  passenger = new THREE.Vector3(0, 1.54, centers[0]+5.36);
+  camera.rotation.x = -.127;
+  placePassengerCamera();
+  showInput();
+} else if (trainState === 'parked') {
+  doors.openAll();
+  showInput();
+}
 renderer.setAnimationLoop(frame);

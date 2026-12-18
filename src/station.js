@@ -72,10 +72,14 @@ function railings(scene) {
       const x = x1+dx*i/count, z = z1+dz*i/count;
       box(scene, [.052, .94, .052], [x, .47, z], steel);
       box(scene, [.118, .038, .118], [x, .019, z], edge);
+      box(scene, [.069,.074,.069], [x,.91,z], edge);
+      box(scene, [.075,.128,.075], [x,.19,z], steel);
     }
-    for (const y of [.2, .55, .94]) {
+    const mid=[(x1+x2)/2, .092, (z1+z2)/2];
+    box(scene,[Math.abs(dx)+.119,.184,Math.abs(dz)+.119],mid,edge);
+    for (const y of [.23, .55, .94]) {
       const w = y === .94 ? .052 : .024;
-      box(scene, [Math.abs(dx)+w,w,Math.abs(dz)+w], [(x1+x2)/2,y,(z1+z2)/2], steel);
+      box(scene, [Math.abs(dx)+w,w,Math.abs(dz)+w], [(x1+x2)/2,y,(z1+z2)/2], y===.94 ? edge : steel);
     }
   }
   span(3.54, -29.94, 3.54, 12.56);
@@ -315,7 +319,7 @@ export function createStation(world) {
   batchFittings(scene);
   const shelter=makeShelter(scene);
   const glass=architecture(scene,doors,train,shelter,contact);
-  return { platform, train, doors, route, shelter, glass };
+  return { platform, train, doors, route, shelter, glass, daylight:sky.uniforms.daylight };
 }
 
 export function createPlayer() {

@@ -59,7 +59,15 @@ export function stationSigns() {
     for (let y=122;y<384;y+=5) rect('#03060968',299,y,1237,1);
   });
   const name = artwork(1024,288,(rect,text,roundel,ctx)=>{
-    rect('#fff7e5',0,0,1024,288);
+    const light=ctx.createRadialGradient(512,141,46,512,140,584);
+    light.addColorStop(0,'#fff8e7');
+    light.addColorStop(.79,'#f4deb7');
+    light.addColorStop(1,'#b5a084');
+    rect(light,0,0,1024,288);
+    const lip=ctx.createLinearGradient(0,0,0,60);
+    lip.addColorStop(0,'#48321aaa');
+    lip.addColorStop(1,'#76573500');
+    rect(lip,0,0,1024,60);
     for(let i=0;i<2;i++) {
       const h=101+i*41;
       ctx.fillStyle='#17405a';
