@@ -1,0 +1,622 @@
+diff --git a/src/architecture.js b/src/architecture.js
+index df69173..ca02ffb 100644
+--- a/src/architecture.js
++++ b/src/architecture.js
+@@ -41,7 +41,7 @@ function finishes() {
+     rubber:finish(.9,.01),
+     glass:gateGlass(),
+     skylight:finish(.12,.45,{transparent:true,depthWrite:false,opacity:.39,envMapIntensity:1.15}),
+-    lamp:new THREE.MeshBasicMaterial({toneMapped:false}),
++    lamp:new THREE.MeshBasicMaterial({toneMapped:false,color:new THREE.Color().setScalar(1.68)}),
+   };
+ }
+ 
+diff --git a/src/bay.js b/src/bay.js
+index ccfcf9c..3c8f959 100644
+--- a/src/bay.js
++++ b/src/bay.js
+@@ -29,7 +29,7 @@ export function createBay(scene,b,solid) {
+   // Poured wall panels with rusted anchor plates, cable trays and weep holes.
+   const point=(x,y,z)=>new THREE.Vector3(x,y,z);
+   for(let z=-51;z<51;z+=2) {
+-    box(-8.63,.22,z,.065,2.91,1.969,random()>.5?0xa9a498:0x99948a);
++    box(-8.63,.22,z,.065,2.91,1.969,random()>.5?0xfdf0df:0xe6e0dc,b.stone);
+     for(const y of [.26,1.27]) for(const side of [-1,1])
+       box(-8.592,y,z+side*.71,.019,.043,.043,0x5a544e);
+     box(-8.57,-.42,z,.073,.108,.108,0x383430);
+diff --git a/src/coast.js b/src/coast.js
+index 0e108f8..d1be0ea 100644
+--- a/src/coast.js
++++ b/src/coast.js
+@@ -274,6 +274,8 @@ function atmosphere(scene, sun, rockMap, skyline, noiseMap) {
+         void main(){
+           vec3 ray = normalize(world-cameraPosition);
+           gl_FragColor = vec4(${sky ? 'sky' : 'sea'}(ray),1.);
++        gl_FragColor = sRGBTransferEOTF(gl_FragColor);
++        #include <colorspace_fragment>
+         }`,
+     }));
+     if (!sky) {
+diff --git a/src/glass.js b/src/glass.js
+index 9131def..9fb1873 100644
+--- a/src/glass.js
++++ b/src/glass.js
+@@ -23,13 +23,13 @@ export function gateGlass() {
+         vec3 eye = normalize(world-cameraPosition);
+         vec3 ray = reflect(eye,outward);
+         float incidence = abs(dot(eye,outward));
+-        float fresnel = .126+.76*pow(1.-incidence,3.);
++        float fresnel = .11+.66*pow(1.-incidence,3.);
+         float rim = 1.-smoothstep(0.,.024,min(min(panel.x,1.-panel.x),min(panel.y,1.-panel.y)));
+         // Correct the reflected floor and ceiling for the height of the pane.
+         float level = ray.y>0. ? 3.78 : 0.;
+         ray.y *= (level-.65)/(level-world.y);
+         vec3 reflection = textureCube(station,normalize(ray)).rgb;
+-        float tint = .135+.24*rim+.055*(1.-incidence);
++        float tint = .089+.24*rim+.055*(1.-incidence);
+         float alpha = fresnel+tint*(1.-fresnel);
+         gl_FragColor = vec4(mix(vec3(.036,.12,.126),reflection,fresnel/alpha),alpha);
+         #include <tonemapping_fragment>
+@@ -39,7 +39,7 @@ export function gateGlass() {
+ }
+ 
+ export function reflectPlatform(renderer,scene,glass,train) {
+-  const target = new THREE.WebGLCubeRenderTarget(256,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
++  const target = new THREE.WebGLCubeRenderTarget(512,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
+   const camera = new THREE.CubeCamera(.09,220,target);
+   camera.position.set(-3.19,.65,15.3);
+   const parked=train.visible;
+@@ -49,6 +49,10 @@ export function reflectPlatform(renderer,scene,glass,train) {
+   train.visible = parked;
+   glass.uniforms.station.value = target.texture;
+   train.traverse(part=>{
++    if(part.material?.isMeshPhysicalMaterial){
++      part.material.envMap=target.texture;
++      part.material.envMapIntensity=.42;
++    }
+     const probe=part.material?.uniforms?.station;
+     if(probe) probe.value=target.texture;
+   });
+diff --git a/src/grove.js b/src/grove.js
+index f318aba..d713234 100644
+--- a/src/grove.js
++++ b/src/grove.js
+@@ -15,7 +15,7 @@ function sprays() {
+         const a=i*2.4, r=165*Math.sqrt(random());
+         const x=Math.cos(a)*r, y=Math.sin(a)*r+.13*x;
+         const radius=33+random()*33;
+-        const shade=(1-y/220)*.3+random()*.22;
++        const shade=(1-y/220)*.3+random()*.22+.062*x/220;
+         for(let j=0;j<150;j++) {
+           const angle=random()*6.28, l=radius*Math.sqrt(random());
+           const dx=l*Math.cos(angle), dy=l*Math.sin(angle);
+@@ -49,7 +49,7 @@ export function grove(scene,b) {
+       const p=vec((u-.5)*w,(v-.5)*h,0).applyEuler(turn);
+       pos.push(x+p.x,y+p.y,z+p.z);
+       uv.push((u+k%2)/2,(v+Math.floor(k/2))/2);
+-      const l=v ? 1.35 : .42;
++      const l=v ? 1.58 : .37;
+       colors.push(rgb.r*l,rgb.g*l,rgb.b*l);
+     }
+     indices.push(i,i+1,i+2,i+2,i+1,i+3);
+diff --git a/src/main.js b/src/main.js
+index cec5244..35709ac 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -1,3 +1,4 @@
++import { createOptics } from './optics.js';
+ import { reflectPlatform } from './glass.js';
+ import * as THREE from 'three';
+ import { setupSound } from './sound.js';
+@@ -15,7 +16,7 @@ const renderer = new THREE.WebGLRenderer({
+   antialias: true,
+ });
+ 
+-// Tone-map the lit platform. The ride shaders supply their own display colors.
++// Tone-map the whole view once, after the lighting passes.
+ renderer.toneMapping = THREE.NeutralToneMapping;
+ renderer.toneMappingExposure = 1.06;
+ 
+@@ -53,7 +54,7 @@ function tuneResolution(seconds) {
+   }
+ }
+ 
+-const { platform, train, shelter, doors, route, glass } = createStation(scene);
++const { platform, train, shelter, doors, route, glass, daylight } = createStation(scene);
+ // The cabin and tunnel use hand-authored display-space illumination.
+ // Keep the shader variant constant across both hidden origin changes.
+ scene.traverse(object => {
+@@ -61,6 +62,7 @@ scene.traverse(object => {
+ });
+ 
+ reflectPlatform(renderer,scene,glass,train);
++const renderScene = createOptics(renderer,scene,camera,daylight);
+ 
+ // Leave room for the player's body on both sides of each boundary.
+ const radius = 0.4;
+@@ -481,7 +483,7 @@ function drawRide() {
+   camera.position.x += amount*(.009*Math.sin(2.3*t) + .002*Math.sin(14*t));
+   camera.position.y += amount*(.005*Math.sin(4.4*t) + .0018*Math.sin(22*t));
+   camera.rotation.z = amount*(.0028*Math.sin(2.3*t+.7) + .0005*Math.sin(11*t));
+-  renderer.render(scene, camera);
++  renderScene();
+   camera.rotation.z = 0;
+   camera.position.copy(eye);
+ }
+@@ -556,7 +558,7 @@ function frame(time) {
+   route.setView(!!passenger && trainState === 'riding', camera.position.z);
+   document.body.classList.toggle('riding', !!seat?.seated && trainState === 'riding' && time > controlsUntil);
+   if (passenger && trainState === 'riding' && !reducedMotion.matches) drawRide();
+-  else renderer.render(scene, camera);
++  else renderScene();
+ }
+ 
+ // Optional local preview link. Use the normal seat and aisle so F, T and
+diff --git a/src/optics.js b/src/optics.js
+new file mode 100644
+index 0000000..bb68317
+--- /dev/null
++++ b/src/optics.js
+@@ -0,0 +1,251 @@
++import * as THREE from 'three';
++import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
++
++const vertexShader = `
++  varying vec2 vUv;
++  void main(){
++    vUv = uv;
++    gl_Position = vec4(position.xy,0.,1.);
++  }`;
++
++const viewSpace = `
++  varying vec2 vUv;
++  uniform sampler2D depthMap;
++  uniform vec2 pixel, tanHalfFov, clipPlanes;
++  float distanceAt(vec2 uv){
++    float d = texture2D(depthMap,uv).r;
++    return clipPlanes.x / (1.-d*(1.-clipPlanes.x/clipPlanes.y));
++  }
++  vec3 positionAt(vec2 uv){
++    return vec3((2.*uv-1.)*tanHalfFov,-1.) * distanceAt(uv);
++  }`;
++
++// Reconstruct the visible surface from the actual clipped and animated
++// geometry. Choose the shorter difference at a silhouette to avoid streaks.
++const visibility = viewSpace + `
++  uniform highp sampler2DShadow sunlight;
++  uniform mat4 viewToShadow;
++  uniform vec3 sunDirection;
++  uniform float station;
++  vec3 tangentAt(vec2 uv,vec2 delta,vec3 p){
++    vec3 a = positionAt(uv+delta)-p;
++    vec3 b = p-positionAt(uv-delta);
++    return abs(a.z)<abs(b.z) ? a : b;
++  }
++  float ambient(vec2 uv,vec3 p,float jitter){
++    if(-p.z>52.) return 0.;
++    vec3 dx = tangentAt(uv,vec2(pixel.x,0.),p);
++    vec3 dy = tangentAt(uv,vec2(0.,pixel.y),p);
++    vec3 n = normalize(cross(dx,dy));
++    float radius = clamp(-p.z*.045,.36,1.32);
++    float diameter = radius/(-p.z*tanHalfFov.y*pixel.y);
++    float angle = jitter*6.283185;
++    vec2 spoke = vec2(cos(angle),sin(angle));
++    mat2 turn = mat2(-.73737,.67549,-.67549,-.73737);
++    float total=0.;
++    for(int i=0;i<20;i++) {
++      float t=(float(i)+.5)/20.;
++      vec2 delta=round(spoke*(1.5+t*t*min(74.,.5*diameter)))*pixel;
++      vec3 diff=positionAt(uv+delta)-p;
++      float d2=max(dot(diff,diff),.000001);
++      float facing=max(0.,(dot(n,diff)-.0025)*inversesqrt(d2)-.085);
++      total+=facing*max(0.,1.-d2/(radius*radius));
++      spoke=turn*spoke;
++    }
++    return min(.72,total*.14)*(1.-smoothstep(26.,52.,-p.z));
++  }
++  // March the segment to the first visible surface in the same space as
++  // the sun's orthographic shadow camera. PCF compares depth in hardware.
++  float scatter(vec3 p,float jitter){
++    if(station<=0.)return 0.;
++    vec3 dir=normalize(p);
++    float span=min(length(p),16.);
++    vec3 start=viewToShadow[3].xyz;
++    vec3 stepRay=mat3(viewToShadow)*dir*(span/20.);
++    float lit=0.;
++    for(int i=0;i<20;i++){
++      vec3 q=start+stepRay*(float(i)+jitter);
++      if(all(lessThan(abs(q-.5),vec3(.499))))lit+=texture(sunlight,q);
++    }
++    float forward=pow(max(0.,dot(dir,sunDirection)),6.);
++    return station*span*lit*(.000047+.000105*forward);
++  }
++  void main(){
++    vec2 uv=(floor(vUv/pixel)+.5)*pixel;
++    vec3 p=positionAt(uv);
++    float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
++    gl_FragColor=vec4(ambient(uv,p,jitter),scatter(p,jitter),-p.z,1.);
++  }`;
++
++// Isolate bright highlights before blurring. A smaller second level gives
++// the lamps a broad, faint halo without blurring the station signs.
++const blur = `
++  varying vec2 vUv;
++  uniform sampler2D source;
++  uniform vec2 stride;
++  uniform bool extract;
++  vec3 tap(vec2 offset){
++    vec3 c=texture2D(source,vUv+offset*stride).rgb;
++    float peak=max(c.r,max(c.g,c.b));
++    return extract ? min(c,vec3(4.))*smoothstep(.8,1.75,peak) : c;
++  }
++  void main(){
++    vec3 sum=tap(vec2(0.))*4.;
++    for(int k=0;k<4;k++){
++      vec2 s=vec2(k<2?-1.:1.,k%2==0?-1.:1.);
++      sum+=tap(s)*2.+tap(s*2.);
++    }
++    gl_FragColor=vec4(sum/16.,1.);
++  }`;
++
++const finish = viewSpace + `
++  uniform sampler2D colorMap, lightMap, smallGlow, wideGlow;
++  uniform vec2 halfPixel;
++  uniform vec3 up;
++  uniform float eyeHeight, tunnel;
++  // Only the level stone apron has a strong grazing reflection. Trace
++  // from the measured floor point, then fade at silhouettes and screen edges.
++  vec3 reflectFloor(vec3 origin, vec3 base){
++    vec3 dir=reflect(normalize(origin),up);
++    float glancing=pow(1.-abs(dot(dir,up)),3.);
++    if(glancing<.035) return base;
++    float stepSize=.08;
++    float last=0., previous=0.;
++    for(int i=0;i<20;i++){
++      vec3 q=origin+dir*stepSize;
++      vec2 uv=.5-.5*q.xy/(q.z*tanHalfFov);
++      vec2 border=min(uv,1.-uv);
++      float edge=min(border.x,border.y);
++      if(edge<.002 || q.z>-.1) break;
++      float gap=-q.z-distanceAt(uv);
++      if(gap>0. && last<0.){
++        // Refine the intersection to avoid quantized bands on long tiles.
++        float lo=previous, hi=stepSize;
++        for(int j=0;j<4;j++){
++          float mid=(lo+hi)*.5;
++          vec3 hit=origin+dir*mid;
++          vec2 projected=.5-.5*hit.xy/(hit.z*tanHalfFov);
++          if(-hit.z>distanceAt(projected)) {
++            hi=mid;
++            uv=projected;
++          } else lo=mid;
++        }
++        float miss=abs(origin.z+dir.z*hi+distanceAt(uv));
++        float fade=smoothstep(0.,.1,edge)*(1.-smoothstep(.04,.35,miss));
++        vec2 r=pixel*(1.4+stepSize*1.55);
++        vec3 reflection=texture2D(colorMap,uv).rgb*2.;
++        reflection+=texture2D(colorMap,uv+r).rgb+texture2D(colorMap,uv-r).rgb;
++        reflection+=texture2D(colorMap,uv+vec2(r.x,-r.y)).rgb+texture2D(colorMap,uv+vec2(-r.x,r.y)).rgb;
++        return mix(base,min(reflection/6.,vec3(1.5)),.29*glancing*fade);
++      }
++      last=gap;
++      previous=stepSize;
++      stepSize=stepSize*1.19+.04;
++    }
++    return base;
++  }
++  uniform float station;
++  void main(){
++    vec3 c=texture2D(colorMap,vUv).rgb;
++    float z=distanceAt(vUv);
++    vec2 light=vec2(0.);
++    float weight=.0001;
++    // Depth-weighted reconstruction keeps the sky off the canopy edges.
++    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
++      vec2 offset=vec2(float(x),float(y));
++      vec3 sampleLight=texture2D(lightMap,vUv+offset*halfPixel).rgb;
++      float w=exp(-abs(z-sampleLight.b)/(.025+.018*z)-.53*dot(offset,offset));
++      light+=sampleLight.rg*w;
++      weight+=w;
++    }
++    light/=weight;
++    vec3 pos=vec3((2.*vUv-1.)*tanHalfFov,-1.)*z;
++    float height=eyeHeight+dot(pos,up);
++    if(station>.9 && z<16. && abs(height)<.006) c=reflectFloor(pos,c);
++    c*=1.-light.r*vec3(.94,.92,.88);
++    c+=light.g*vec3(1.,.67,.36);
++    c+=texture2D(smallGlow,vUv).rgb*.075+texture2D(wideGlow,vUv).rgb*.092;
++    // Preserve the warm shoulder of the sun and cool skylight in the shade.
++    float peak=max(c.r,max(c.g,c.b));
++    c*=mix(vec3(1.),vec3(1.065,1.033,1.015),station);
++    c+=station*vec3(.0025,.004,.007)*(1.-smoothstep(.03,.32,peak));
++    c*=1.-.14*dot(vUv-.5,vUv-.5);
++    gl_FragColor=vec4(c,1.);
++    #include <tonemapping_fragment>
++    // The tunnel palette was authored for display. Ease off highlight
++    // compression and the dark toe as the last daylight disappears.
++    gl_FragColor.rgb=mix(gl_FragColor.rgb,min(c,vec3(1.)),tunnel);
++    #include <colorspace_fragment>
++    // Gentle contrast in the midtones without clipping the warm highlights.
++    vec3 display=gl_FragColor.rgb;
++    gl_FragColor.rgb+=station*.16*display*(1.-display)*(2.*display-1.);
++  }`;
++
++export function createOptics(renderer,scene,camera,daylight) {
++  const drawDirect=()=>renderer.render(scene,camera);
++  if(!renderer.extensions.has('EXT_color_buffer_float')) return drawDirect;
++  const sun=scene.children.find(m=>m.isDirectionalLight && m.castShadow);
++  const size=new THREE.Vector2();
++  const gl=renderer.getContext();
++  const samples=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES);
++  const frame=new THREE.WebGLRenderTarget(1,1,{
++    type:THREE.HalfFloatType,depthTexture:new THREE.DepthTexture(1,1),
++    samples:Array.from(samples).find(n=>n<=4) || 0,
++  });
++  function buffer(filter=THREE.LinearFilter) {
++    return new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:false,
++      minFilter:filter,magFilter:filter});
++  }
++  const light=buffer(THREE.NearestFilter), narrow=buffer(), wide=buffer();
++  const uniforms={
++    colorMap:{value:frame.texture},depthMap:{value:frame.depthTexture},
++    pixel:{value:new THREE.Vector2()},halfPixel:{value:new THREE.Vector2()},
++    tanHalfFov:{value:new THREE.Vector2()},clipPlanes:{value:new THREE.Vector2(camera.near,camera.far)},
++    sunlight:{value:null},viewToShadow:{value:new THREE.Matrix4()},sunDirection:{value:new THREE.Vector3()},
++    up:{value:new THREE.Vector3()},eyeHeight:{value:0},
++    station:{value:1},tunnel:{value:0},lightMap:{value:light.texture},
++    smallGlow:{value:narrow.texture},wideGlow:{value:wide.texture},
++    source:{value:null},stride:{value:new THREE.Vector2()},extract:{value:true},
++  };
++  function pass(fragmentShader) {
++    return new FullScreenQuad(new THREE.ShaderMaterial({
++      uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false,
++      blending:THREE.NoBlending,
++    }));
++  }
++  const shade=pass(visibility), glow=pass(blur), output=pass(finish);
++  return function render(){
++    renderer.getDrawingBufferSize(size);
++    const {x:w,y:h}=size;
++    if(frame.width!==w || frame.height!==h){
++      frame.setSize(w,h);
++      for(const [target,scale] of [[light,2],[narrow,4],[wide,12]])
++        target.setSize(Math.ceil(w/scale),Math.ceil(h/scale));
++      uniforms.pixel.value.set(1/w,1/h);
++      uniforms.halfPixel.value.set(1/light.width,1/light.height);
++    }
++    renderer.setRenderTarget(frame);
++    drawDirect();
++    const beyond=Math.abs(camera.position.z)-daylight.value.x;
++    uniforms.station.value=(1-daylight.value.y)*(1-THREE.MathUtils.smoothstep(beyond,-10,1));
++    uniforms.tunnel.value=THREE.MathUtils.smoothstep(beyond,0,10);
++    uniforms.up.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
++    uniforms.eyeHeight.value=camera.position.y;
++    uniforms.sunlight.value=sun.shadow.map.depthTexture;
++    uniforms.viewToShadow.value.multiplyMatrices(sun.shadow.matrix,camera.matrixWorld);
++    uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).transformDirection(camera.matrixWorldInverse);
++    const projection=camera.projectionMatrix.elements;
++    uniforms.tanHalfFov.value.set(1/projection[0],1/projection[5]);
++    renderer.setRenderTarget(light);
++    shade.render(renderer);
++    for(const target of [narrow,wide]){
++      uniforms.source.value=target===narrow ? frame.texture : narrow.texture;
++      uniforms.extract.value=target===narrow;
++      uniforms.stride.value.set(.82/target.width,.82/target.height);
++      renderer.setRenderTarget(target);
++      glow.render(renderer);
++    }
++    renderer.setRenderTarget(null);
++    output.render(renderer);
++  };
++}
+diff --git a/src/station.js b/src/station.js
+index f54a8d3..993511d 100644
+--- a/src/station.js
++++ b/src/station.js
+@@ -72,10 +72,14 @@ function railings(scene) {
+       const x = x1+dx*i/count, z = z1+dz*i/count;
+       box(scene, [.052, .94, .052], [x, .47, z], steel);
+       box(scene, [.118, .038, .118], [x, .019, z], edge);
++      box(scene, [.069,.074,.069], [x,.91,z], edge);
++      box(scene, [.075,.128,.075], [x,.19,z], steel);
+     }
+-    for (const y of [.2, .55, .94]) {
++    const mid=[(x1+x2)/2, .092, (z1+z2)/2];
++    box(scene,[Math.abs(dx)+.119,.184,Math.abs(dz)+.119],mid,edge);
++    for (const y of [.23, .55, .94]) {
+       const w = y === .94 ? .052 : .024;
+-      box(scene, [Math.abs(dx)+w,w,Math.abs(dz)+w], [(x1+x2)/2,y,(z1+z2)/2], steel);
++      box(scene, [Math.abs(dx)+w,w,Math.abs(dz)+w], [(x1+x2)/2,y,(z1+z2)/2], y===.94 ? edge : steel);
+     }
+   }
+   span(3.54, -29.94, 3.54, 12.56);
+@@ -315,7 +319,7 @@ export function createStation(world) {
+   batchFittings(scene);
+   const shelter=makeShelter(scene);
+   const glass=architecture(scene,doors,train,shelter,contact);
+-  return { platform, train, doors, route, shelter, glass };
++  return { platform, train, doors, route, shelter, glass, daylight:sky.uniforms.daylight };
+ }
+ 
+ export function createPlayer() {
+diff --git a/src/sunlight.js b/src/sunlight.js
+index 523e2a1..00670f2 100644
+--- a/src/sunlight.js
++++ b/src/sunlight.js
+@@ -49,7 +49,9 @@ export function cabinLighting(shader, train, sky, centers) {
+       }
+       return color + vec3(.33,.20,.085)*bloom;
+     }
+-    void main() {`).replace('#include <fog_fragment>', `
+-    gl_FragColor.rgb = cabinLight(gl_FragColor.rgb);
+-    #include <fog_fragment>`);
++    void main() {`).replace('#include <colorspace_fragment>', `
++    // The carriage palette is authored in display space.
++    gl_FragColor.rgb = cabinLight(sRGBTransferOETF(gl_FragColor).rgb);
++    gl_FragColor = sRGBTransferEOTF(gl_FragColor);
++    #include <colorspace_fragment>`);
+ }
+diff --git a/src/surfaces.js b/src/surfaces.js
+index ae8e86f..72e3df8 100644
+--- a/src/surfaces.js
++++ b/src/surfaces.js
+@@ -114,8 +114,8 @@ export function paving() {
+     const seam = Math.max(0,1-joint*1.1);
+     const dust = Math.max(0,1-joint*.09);
+     p[i] = 164+grain*36-voids*100-chip*57-seam*94;
+-    p[i+1] = 127+171*mottling+53*grain+55*dust;
+-    p[i+2] = 192+grain*76+mottling*113-voids*138-dust*32+chip*24-seam*145;
++    p[i+1] = 107+157*mottling+53*grain+55*dust;
++    p[i+2] = 198+grain*76+mottling*146-voids*138-dust*32+chip*24-seam*145;
+   },0xc5bdaf,.68);
+   stone.map.repeat.set(2,60/3.6);
+   return stone;
+@@ -134,11 +134,12 @@ export function enamel() {
+       const edge=Math.min(x%192,191-x%192);
+       const d=drip(u,v), g=grit(u,v), m=patch(u,v);
+       const foot=THREE.MathUtils.clamp(1-(.926-v)*6,0,1);
+-      const rust=foot**2*.77 + .56*m + .6*g + .45*d + (edge<12 ? .22 : 0);
++      const seam=Math.exp(-Math.abs(v-.325)*47);
++      const rust=foot**2*.81+.58*m+.64*g+.49*d+(edge<12 ? .36 : 0)+seam*.41;
+       const f=(random()-.5)*18+g*17+m*13+haze(u,v)*23+d*(6+23*foot)
+         -foot*31-30*Math.exp(-v*11)-28*Math.exp(-Math.abs(v-.325)*90)
+         -28*Math.exp(-edge*.083)+9*Math.cos(u*25.13);
+-      const oxide=THREE.MathUtils.clamp((rust-.75)*6,0,1);
++      const oxide=THREE.MathUtils.clamp((rust-.705)*6,0,1);
+       p[i]=149+f-oxide*12;
+       p[i+1]=178+f-oxide*99;
+       p[i+2]=156+f-oxide*109;
+@@ -178,7 +179,8 @@ export function castStone() {
+     const pore=grain<-.55?67:0;
+     p[i]=157+grain*57-pore;
+     p[i+1]=195+25*grain;
+-    p[i+2]=192+grain*61-pore+r*32+tide(u,v)*46-wear*111;
++    const oxide=Math.max(0,1-v*5+tide(u,v)*.69+r*.81);
++    p[i+2]=195+grain*64-pore+r*58+tide(u,v)*77-wear*142-oxide*148;
+   },0xd3cabd,.69,`
+     vMapUv.x += fract(float(gl_InstanceID)*.381966);
+   `);
+diff --git a/src/train.js b/src/train.js
+index 6d07938..2aaaebb 100644
+--- a/src/train.js
++++ b/src/train.js
+@@ -7,7 +7,7 @@ import { createDoorways } from './doors.js';
+ import { canvasTexture, flare } from './materials.js';
+ 
+ const cream = 0xffedcf, orange = 0xd54b2d, navy = 0x24283c;
+-const rubber = 0x191927, steel = 0x535264, rim = 0xb6afaa, silver = 0xe0d7c9;
++const rubber = 0x343435, steel = 0x535264, rim = 0xb6afaa, silver = 0xe0d7c9;
+ const quarterTurn = Math.PI / 2;
+ const doorOffsets = [-5.36, 0, 5.36];
+ 
+@@ -49,7 +49,7 @@ function glazing({ skyColor, uniforms }, train) {
+         vec3 water = mix(vec3(.21, .2, .36), vec3(.38, .46, .52), exp(-abs(h)*17.));
+         reflected = mix(water, reflected, smoothstep(shore-.006, shore+.003, h));
+         reflected += vec3(.14, .13, .11)*exp(-abs(h)*34.);
+-        vec3 inside = vec3(.12, .115, .205);
++        vec3 inside = vec3(.093, .102, .129);
+         if (abs(outward.x) > .9) {
+           // Intersect the reflected ray with the station canopy and stanchions.
+           vec3 post = world + ray * ((1.28-world.x) / max(.06, ray.x));
+@@ -74,6 +74,12 @@ function glazing({ skyColor, uniforms }, train) {
+           inside += vec3(.57, .42, .29)*(1.-smoothstep(.004, .012, min(ring, stem)));
+           inside *= .65+.35*smoothstep(.009, .021, u);
+         } else {
++          // Project the cab partition and instruments behind the glass.
++          vec2 panel=world.xy-trainPosition.xy+view.xy*(1.14/max(incidence,.2));
++          float opening=smoothstep(.0,.025,min(.37-abs(panel.x),.47-abs(panel.y-1.77)));
++          inside+=opening*vec3(.24,.195,.126);
++          float dash=abs(panel.y-1.38-.06*sin(panel.x*3.));
++          inside+=vec3(.19,.16,.119)*exp(-55.*dash);
+           float pillar = abs(abs(world.x-trainPosition.x+view.x*.6)-1.01);
+           inside += vec3(.083, .093, .19)*smoothstep(1.4, 2.5, world.y);
+           inside *= .51+.49*smoothstep(.035, .056, pillar);
+@@ -92,16 +98,21 @@ function glazing({ skyColor, uniforms }, train) {
+         platformLight = pow(max(platformLight,vec3(0.)),vec3(.455));
+         reflected = mix(reflected,platformLight,platform*.57);
+         float mottling=texture2D(noiseMap,world.xy*vec2(.61,.17)).r;
+-        vec3 color = mix(inside, reflected, .46+.44*grazing);
++        vec3 color = mix(inside, reflected, .4+.5*grazing);
+         if(outward.z>.9){
+           float u=abs(world.x-trainPosition.x);
+           float inset=min(.642-abs(u-.711),.612-abs(world.y-1.835));
+-          color*=.66+.34*smoothstep(.0,.128,inset);
++          float drops=texture2D(noiseMap,world.xy*vec2(6.31,3.73)).r;
++          float film=smoothstep(.53,.83,drops)*(1.-smoothstep(.035,.36,inset));
++          color*=.57+.43*smoothstep(.0,.128,inset);
++          color+=vec3(.057,.051,.042)*film;
+           color+=platform*vec3(.19,.12,.053)*exp(-13.*abs(world.y-2.397));
+         }
+         color *= 1.+platform*(mottling-.5)*.23;
+         color += vec3(.5, .32, .12)*exp(-9.*distance(ray, sun));
+         gl_FragColor = vec4(color, 1.);
++        gl_FragColor = sRGBTransferEOTF(gl_FragColor);
++        #include <colorspace_fragment>
+         #include <fog_fragment>
+       }`,
+   });
+@@ -123,7 +134,9 @@ function enamel() {
+     }
+   });
+   map.anisotropy = 4;
+-  return new THREE.MeshPhongMaterial({ map, alphaTest: .5, specular: 0x8a6860, shininess: 42 });
++  return new THREE.MeshPhysicalMaterial({
++    map, alphaTest:.5, metalness:.18, roughness:.42, clearcoat:.48, clearcoatRoughness:.27,
++  });
+ }
+ 
+ // Static parts share one draw per finish per car. Separate cars can still be culled.
+@@ -397,6 +410,34 @@ function clipAtTunnelEnds(train, limit, sky, centers, interior) {
+       gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.082, .078, .133), darkness);
+       #include <fog_fragment>`);
+   }
++  // Salt spray and vertical runoff follow the car, including the pocket
++  // doors. Sample in metres across the end plates and along both sides.
++  function exterior(shader) {
++    clip(shader);
++    shader.uniforms.grime=sky.uniforms.noiseMap;
++    shader.uniforms.portal=sky.uniforms.daylight;
++    shader.uniforms.bodyOrigin={value:train.position};
++    shader.fragmentShader='uniform sampler2D grime; uniform vec3 bodyOrigin, portal;\n'+
++      shader.fragmentShader.replace('#include <color_fragment>',`
++        #include <color_fragment>
++        vec3 coach=railPoint-bodyOrigin;
++        vec2 panel=vec2(coach.z+coach.x,coach.y);
++        float streak=texture2D(grime,panel*vec2(.83,.077)).r;
++        float fleck=texture2D(grime,panel*2.85).r;
++        float patina=texture2D(grime,panel*.23).r;
++        float dirt=(.17+.83*(1.-smoothstep(.1,1.35,coach.y)))*smoothstep(.35,.72,.53*streak+.47*fleck);
++        float joint=exp(-abs(coach.y-1.11)*17.)+exp(-abs(coach.y-2.8)*15.);
++        diffuseColor.rgb*=.89+.21*patina+.19*(fleck-.5);
++        diffuseColor.rgb*=1.-vec3(.25,.32,.38)*(dirt+joint*streak);
++        diffuseColor.rgb+=vec3(.014,.011,.008)*smoothstep(.65,.88,fleck)*(.18+joint);
++      `).replace('#include <opaque_fragment>',`
++        // The window frames remain visible from the seats. Inside the
++        // tunnel they catch cabin light, independent of the exterior sun.
++        float enclosed=smoothstep(.0,9.,abs(railPoint.z)-portal.x);
++        outgoingLight=mix(outgoingLight,diffuseColor.rgb*vec3(.33,.28,.29),enclosed);
++        #include <opaque_fragment>
++      `);
++  }
+   function lightInterior(shader) {
+     clip(shader);
+     cabinLighting(shader, train, sky, centers);
+@@ -404,7 +445,8 @@ function clipAtTunnelEnds(train, limit, sky, centers, interior) {
+   train.traverse(part => {
+     // The original headlight material also lights the platform.
+     if (part.isSprite) part.material = part.material.clone();
+-    if (part.material) part.material.onBeforeCompile = clip;
++    const mat=part.material;
++    if (mat) mat.onBeforeCompile = mat.isMeshPhysicalMaterial || mat.isMeshPhongMaterial ? exterior : clip;
+   });
+   // Includes the material shared by the moving and fixed door linings.
+   interior.traverse(part => {
+@@ -421,7 +463,7 @@ export function makeTrain(scene, trackX, sky, limit) {
+   const finishes = {
+     glass: glazing(sky, train),
+     route: sign('普通　アストラ', '#ffdda0', '#141421'),
+-    light: new THREE.MeshBasicMaterial({ color: 0xfff6c7 }),
++    light: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff6c7).multiplyScalar(3.7) }),
+     marker: new THREE.MeshBasicMaterial({ color: 0xa72e2d }),
+   };
+   const centers = [];

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Astra Bay · M09 scene comparison</title>
+<style>
+*{box-sizing:border-box}
+body{background:#101919;color:#f5f1e5;font:15px/1.4 system-ui,sans-serif;margin:0 auto;padding:2vh 3vw;max-width:1620px}
+header,nav,footer{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+header,footer{justify-content:space-between}
+h1{font-size:clamp(21px,3vw,32px);letter-spacing:-.035em;font-weight:600;margin:0}
+h1 small{color:#a8bfb9;font-size:.55em;font-weight:400;white-space:nowrap;margin-left:.6em;letter-spacing:0}
+a,button{color:inherit;font:inherit;cursor:pointer;text-decoration:none}
+button{padding:8px 0;color:#b9c9c5;background:none;border:none;border-bottom:2px solid transparent}
+button[aria-pressed=true]{border-color:#ffca79;color:#ffca79}
+nav{gap:clamp(14px,2.7vw,44px);margin:12px 0}
+a:hover,button:hover{text-decoration:underline}
+#play{color:#122424;background:#ffca79;padding:10px 19px;border-radius:6px;font-weight:650}
+figure{position:relative;aspect-ratio:16/9;margin:0 auto;border-radius:6px;overflow:hidden;background:#222;--line:50%}
+img{position:absolute;inset:0;width:100%;height:100%}
+#before{clip-path:inset(0 calc(100% - var(--line)) 0 0)}
+i{position:absolute;left:var(--line);top:0;bottom:0;width:2px;background:white;box-shadow:0 0 6px #0009}
+i:after{content:'‹  ›';white-space:pre;position:absolute;top:50%;transform:translate(-50%,-50%);background:#142121dd;font:24px/36px system-ui;text-align:center;border:1px solid white;width:36px;border-radius:100%}
+input{position:absolute;inset:0;width:100%;height:100%;cursor:ew-resize;margin:0;opacity:0}
+figure:focus-within{outline:3px solid #ffca79}
+b{position:absolute;bottom:12px;left:12px;font-size:13px;font-weight:600;background:#101919d9;border-radius:4px;padding:5px 11px}
+b+b{left:auto;right:12px;color:#ffca79}
+footer{padding:12px 0;font-size:14px;color:#c1ceca}
+footer a{color:#ffda9f}
+footer span{flex:1;min-width:200px}
+@media(max-width:660px){nav{font-size:13px;gap:8px 16px}h1 small{display:block;margin:0}#play{padding:8px 12px}b{font-size:11px;bottom:4px;padding:3px 6px}}
+</style>
+
+<header><h1>Astra Bay <small>M09 · Lighting comparison</small></h1><a href="play.html?shade=1#bay-arrival" id="play">Watch the arrival ↗</a></header>
+<nav aria-label="Camera"><button aria-pressed="true" data-view="bay">Entrance</button><button aria-pressed="false" data-view="arrival">Facing down the track</button><button aria-pressed="false" data-view="homes">Hillside</button><button aria-pressed="false" data-view="shore">Coast</button><button aria-pressed="false" data-view="train">Cab</button></nav>
+<figure>
+<img id="after" src="bay.png" alt="M09 entrance">
+<img id="before" src="draft-bay.png" alt="Earlier M09 entrance">
+<i aria-hidden="true"></i><b>Earlier M09</b><b>New lighting</b>
+<input aria-label="Percentage of Earlier M09 visible" min="0" max="100" value="50" type="range">
+</figure>
+<footer><a href="cabin.html">Cabin light</a><span>Drag to compare the arrival at 38.3 seconds.</span>
+<a href="close.html">Close-ups</a> · <a href="index.html">Compare M08</a> · <a href="concept.png">Concept art</a> · <a id="full" href="bay.png">Full M09 image</a> · <a href="play.html">Normal start</a> · <a href="station.patch" download>Code patch</a></footer>
+<script>
+const get=selector=>document.querySelector(selector)
+const divider=get('input')
+divider.oninput=()=>get('figure').style.setProperty('--line',divider.value+'%')
+for(const button of document.querySelectorAll('button'))button.onclick=()=>{
+  for(const other of document.querySelectorAll('button'))other.setAttribute('aria-pressed',other===button)
+  const file=button.dataset.view+'.png'
+  get('#after').src=get('#full').href=file
+  get('#before').src='draft-'+file
+  get('#after').alt='M09 '+button.textContent
+  get('#before').alt='Earlier M09 '+button.textContent
+}
+</script>
+</html>

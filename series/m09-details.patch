@@ -1,0 +1,1076 @@
+diff --git a/src/carriage.js b/src/carriage.js
+index 96750e3..43efc69 100644
+--- a/src/carriage.js
++++ b/src/carriage.js
+@@ -1,6 +1,7 @@
+ import * as THREE from 'three';
+ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
++import { randomSource } from './coast.js';
+ import { canvasTexture } from './materials.js';
+ 
+ // Coach-local dimensions, shared by the lining and the walkable space.
+@@ -126,25 +127,28 @@ function glazing() {
+ export function makeInteriors(centers, offsets, leaf) {
+   const room = new THREE.Group();
+   const interiors = new THREE.Group();
++  // Only the first room is visible through the cab during approach.
++  const rear = new THREE.Group();
++  interiors.add(rear);
+   const parts = [];
+   const { halfWidth: wall, halfLength: end, floor, bayCenter, bayHalf, aisleHalf } = cabin;
+-  const cream = 0xffdfa8, steel = 0xcebbad, bronze = 0xa27860, rubber = 0x47343b;
++  const cream = 0xe7e5d9, steel = 0xb6c3c8, bronze = 0x74787a, rubber = 0x292e32;
++  const plum = 0x873550, teal = 0x226878;
+   function add(shape, color, x, y, z) {
+     const g = shape.index ? shape.toNonIndexed() : shape;
+     g.translate(x, y, z);
+     const { normal, position } = g.attributes;
+     const colors = new Float32Array(position.count * 3);
+     const tint = new THREE.Color(color);
++    const finishId = color === steel ? 1 : color === plum || color === teal ? 2 : color === 0xffffff ? 3 : 0;
++    g.setAttribute('finishId', new THREE.BufferAttribute(new Float32Array(position.count).fill(finishId), 1));
+     for (let i = 0; i < position.count; i++) {
+       const nx = normal.getX(i), ny = normal.getY(i), nz = normal.getZ(i);
+       const height = Math.min(1, position.getY(i) / 2.5);
+-      const metal = color === steel;
+-      const light = .48 + .54*height + .28*ny - .15*nz + .11*nx;
+-      const glint = metal ? .83*Math.pow(Math.abs(nx*.84+nz*.54), 12) : 0;
+-      const shade = metal ? light*(.46+.65*Math.abs(nx)) : light;
+-      colors[3*i] = tint.r*shade + glint;
+-      colors[3*i+1] = tint.g*shade + glint;
+-      colors[3*i+2] = tint.b*shade + glint;
++      const shade = .45 + .58*height + .23*ny - .094*nz + .072*nx;
++      colors[3*i] = tint.r*shade;
++      colors[3*i+1] = tint.g*shade;
++      colors[3*i+2] = tint.b*shade;
+     }
+     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+     parts.push(g);
+@@ -165,31 +169,31 @@ export function makeInteriors(centers, offsets, leaf) {
+     return mesh;
+   }
+ 
+-  const vinyl = panel(384, 1536, ctx => {
+-    rect(ctx, gradient(ctx, 384, 0, '#412d31','#997668','#d3a482','#997668','#412d31'), 0,0,384,1536);
+-    for (let i=0; i<1536; i++) {
+-      const z = (i/1536-.5)*end*2;
+-      const shade = THREE.MathUtils.smoothstep(bayHalf-Math.abs(Math.abs(z)-bayCenter), -.5, .2);
+-      ctx.fillStyle = 'rgba(49,21,37,' + shade*.34 + ')';
+-      ctx.fillRect(0,i,384,1);
+-      ctx.fillStyle = '#ffedbe22';
+-      for (let n=0; n<19; n++) ctx.fillRect((i*157+n*31+i*n*7)%384,i,1,1);
++  const vinyl = panel(768, 3072, ctx => {
++    const random = randomSource(74);
++    rect(ctx, gradient(ctx,768,0,'#48494c','#7a7875','#999791','#7a7875','#48494c'),0,0,768,3072);
++    for (let i=0; i<92000; i++) {
++      ctx.fillStyle = random()<.5 ? '#e7e4d635' : '#1414142c';
++      ctx.fillRect(random()*768,random()*3072,random()*2.6,random()*2.9);
+     }
+-    for (const x of [79,305]) {
+-      for (const z of [-bayCenter,bayCenter]) {
+-        const y = (z/(end*2)+.5)*1536;
+-        const ao = ctx.createRadialGradient(x,y,0,x,y,85);
+-        ao.addColorStop(0,'#33151dc9');
+-        ao.addColorStop(1,'#33151d00');
+-        ctx.save();
+-        ctx.translate(x,y);
+-        ctx.scale(1,3.4);
+-        ctx.translate(-x,-y);
+-        rect(ctx,ao,x-86,y-86,172,172);
+-        ctx.restore();
++    for(const side of [-1,1]){
++      rect(ctx,'#423e3a55',384+side*162,0,2,3072);
++      for(const sign of [-1,1]){
++        const x=384+side*227, y=1536+sign*bayCenter*1536/end;
++        function darken(h,k,rx,ry){
++          ctx.save();
++          ctx.translate(h,k);
++          ctx.scale(rx,ry);
++          const ao=ctx.createRadialGradient(0,0,0,0,0,1);
++          ao.addColorStop(0,'#0f0e12df');
++          ao.addColorStop(1,'#10101500');
++          rect(ctx,ao,-1,-1,2,2);
++          ctx.restore();
++        }
++        for(let j=-2;j<=2;j++) darken(x+side*56,y+j*153,164,232);
++        for(const edge of [-1,1]) darken(x,y+edge*(bayHalf-.035)*1536/end,52,46);
+       }
+     }
+-    for (const x of [110,274]) rect(ctx, '#e5c2a174', x,0,2,1536);
+   });
+   face(vinyl,0,floor,0,wall*2,end*2,0).rotation.x = -Math.PI/2;
+   box(cream,0,2.705,0,2.94,.09,13);
+@@ -204,11 +208,37 @@ export function makeInteriors(centers, offsets, leaf) {
+     ctx.font = 'bold 30px sans-serif';
+     ctx.fillText('PRIORITY SEATS',256,93);
+   });
+-  const shade = panel(384,480,ctx => {
+-    rect(ctx,gradient(ctx,0,480,'#292637','#785772','#de8678','#936876','#31273c'),0,0,384,480);
+-    for (const x of [16,206]) rect(ctx,'#ffe2ac88',x,53,162,14,6);
+-    rect(ctx,'#3e2d44',0,305,384,14);
+-    rect(ctx,'#3e2d44',182,0,20,308);
++  const label=panel(512,104,ctx=>{
++    rect(ctx,'#193345',0,0,512,104);
++    ctx.textAlign='center';
++    ctx.fillStyle='#fff';
++    ctx.font='bold 48px sans-serif';
++    ctx.fillText('乗 務 員 室',256,54);
++    ctx.font='bold 26px sans-serif';
++    ctx.fillText('CREW  ONLY',256,90);
++  });
++  const notice=panel(400,600,ctx=>{
++    rect(ctx,'#faf9ee',0,0,400,600);
++    rect(ctx,'#cf422d',0,0,400,96);
++    ctx.textAlign='center';
++    ctx.fillStyle='#fff';
++    ctx.font='bold 39px sans-serif';
++    ctx.fillText('非常通報装置',200,49);
++    ctx.font='bold 22px sans-serif';
++    ctx.fillText('EMERGENCY INTERCOM',200,80);
++    rect(ctx,'#40545c',100,128,200,256,17);
++    rect(ctx,'#c2c7c1',110,138,180,236,12);
++    for(let j=0;j<8;j++) rect(ctx,'#344349',137,160+j*9,126,4,2);
++    rect(ctx,'#fff',141,245,118,118,59);
++    rect(ctx,'#d74732',151,255,98,98,49);
++    ctx.fillText('SOS',200,311);
++    ctx.fillStyle='#203b46';
++    ctx.font='bold 26px sans-serif';
++    ctx.fillText('非常時に押してください',200,439);
++    ctx.font='20px sans-serif';
++    ctx.fillText('Press the red button to speak',200,485);
++    ctx.fillText('with the train crew.',200,514);
++    rect(ctx,'#206a72',0,567,400,33);
+   });
+   const display = panel(512,104,ctx => {
+     rect(ctx, '#251e26', 0,0,512,104);
+@@ -250,17 +280,24 @@ export function makeInteriors(centers, offsets, leaf) {
+       const priority = sign < 0 && s < 0;
+       face(glass,side,1.735,z,3.4,1.13,yaw);
+       if (priority) face(priorityLabel,side+.056,1.88,z+.86,.84,.18,yaw);
+-      const fabric = priority ? 0x38869b : 0xb23551;
++      const fabric = priority ? teal : plum;
+       box(rubber,s*1.18,.35,z,.53,.42,3.35);
+       box(steel,s*1.11,.51,z,.61,.075,3.45,.025);
+       for (let i=0; i<cabin.seatsPerBay; i++) {
+         const seat = z+(i-(cabin.seatsPerBay-1)/2)*cabin.seatPitch;
+-        box(fabric,s*1.118,.616,seat,.592,.171,.468,.064);
++        const cushion=new RoundedBoxGeometry(.592,.171,.468,2,.061);
++        const points=cushion.attributes.position;
++        for(let j=0;j<points.count;j++){
++          const u=points.getX(j), v=points.getZ(j);
++          points.setY(j,points.getY(j)-s*u*.041-.016*Math.cos(v*6.71));
++        }
++        cushion.computeVertexNormals();
++        add(cushion,fabric,s*1.118,.616,seat);
+         const back = new RoundedBoxGeometry(.158,.525,.467,2,.062);
+         back.rotateZ(-s*.125);
+         add(back,fabric,s*1.285,.904,seat);
+         // Woven accent bands on each seat back and piping along the front.
+-        const trim = priority ? 0x72bfc6 : 0xd15c6e;
++        const trim = priority ? 0x5b9197 : 0x9c5060;
+         for (const y of [1.014,1.046]) {
+           box(trim,s*(1.204+(y-.904)*.125),y,seat,.009,.013,.37);
+         }
+@@ -270,7 +307,10 @@ export function makeInteriors(centers, offsets, leaf) {
+         const tip = z+edge*(bayHalf-.035);
+         box(cream,s*1.123,.766,tip,.55,.56,.062,.03);
+         rod(s*(aisleHalf+.035),1.4,tip,.031,2.512);
+-        rod(s*.845,.168,tip,.072,.045);
++        rod(s*.845,.165,tip,.071,.04);
++        rod(s*.845,.198,tip,.042,.053);
++        for(const y of [.51,1.07,2.256,2.627]) rod(s*.845,y,tip,.038,.057);
++        box(steel,s*1.115,.523,tip,.55,.023,.066);
+         box(steel,s*1.09,1.07,tip,.51,.041,.058,.02);
+         box(steel,s*1.035,2.255,tip,.668,.042,.055);
+       }
+@@ -280,23 +320,31 @@ export function makeInteriors(centers, offsets, leaf) {
+       for (let i=-3;i<=3;i++) {
+         const at = z+i*.473;
+         box(rubber,s*.714,2.24,at,.068,.081,.058,.02);
+-        box(0xffe7c3,s*.714,2.126,at,.016,.22,.047);
+-        add(new THREE.TorusGeometry(.082,.015,7,24),priority ? 0xff8428 : 0xfffce1,s*.714,1.953,at);
++        box(0xe8e5d9,s*.714,2.126,at,.016,.22,.047);
++        box(steel,s*.714,2.054,at,.023,.049,.05,.008);
++        const ring=new THREE.TorusGeometry(.082,.014,8,26);
++        ring.rotateY(.235*Math.sin(at*16.3+s));
++        add(ring,priority ? 0xff8428 : 0xfffce1,s*.714,1.953,at);
+       }
+     }
+     // Recessed diffusers, lit independently of the outdoor shadows.
+     for (let i=-2;i<=2;i++) {
+       box(bronze,s*.563,2.642,i*2.54,.314,.052,2.43);
+-      box(0xffc165,s*.563,2.61,i*2.54,.292,.035,2.4);
++      box(steel,s*.563,2.61,i*2.54,.292,.035,2.4);
+       box(0xffffff,s*.563,2.582,i*2.54,.24,.042,2.355,.02);
+     }
+   }
++  for(let i=-4;i<=4;i++){
++    box(bronze,0,2.658,i*1.47,2.89,.009,.008);
++    for(const side of [-1,1]) box(steel,side*.916,2.653,i*1.47,.015,.021,1.47);
++  }
+   for (let i=-3;i<=3;i++) {
+     box(steel,0,2.65,i*1.86,.51,.035,1.034);
+-    for (let j=-7;j<=7;j++) box(bronze,0,2.628,i*1.86+j*.058,.444,.013,.019);
++    for (let j=-7;j<=7;j++) box(0x686c6b,0,2.628,i*1.86+j*.058,.444,.013,.019);
+   }
+   // Reuse the furnished room and its textures across the whole train.
+   const finish = new THREE.MeshBasicMaterial({ vertexColors: true });
++  finish.userData.coachFinish = true;
+   function flush(parent) {
+     parent.add(new THREE.Mesh(mergeGeometries(parts), finish));
+     parts.length = 0;
+@@ -311,28 +359,90 @@ export function makeInteriors(centers, offsets, leaf) {
+         face(map,side*(wall-.045),2.545,z,1.72,.2,-side*Math.PI/2,coach);
+       }
+     }
+-    interiors.add(coach);
++    (i===0 ? interiors : rear).add(coach);
+   });
+ 
+   for (const s of [-1,1]) {
+     const cap = new THREE.Group();
+     cap.position.z = s > 0 ? centers[0] : centers.at(-1);
+-    // Only the two outer ends have closed partitions.
+-    box(cream,0,1.4,s*(end+.035),2.91,2.54,.07);
+-    box(bronze,0,1.27,s*(end-.01),1.02,2.29,.035,.015);
+-    box(steel,0,1.26,s*(end-.04),.94,2.24,.04);
+-    box(rubber,0,1.64,s*(end-.067),.73,1,.035,.016);
+-    face(shade,0,1.64,s*(end-.09),.66,.93,s>0 ? Math.PI : 0, cap);
+-    box(bronze,.33,.95,s*(end-.1),.07,.26,.035);
+-    box(rubber,0,2.5,s*(end-.02),1.4,.275,.05);
+-    face(display,0,2.5,s*(end-.05),1.29,.24,s>0 ? Math.PI : 0, cap);
++    // A real opening in the partition, with a glazed, gasketed crew door.
++    const at = depth => s*(end+depth);
++    const yaw = s>0 ? Math.PI : 0;
++    const enamel=0xaab7b6;
++    for(const edge of [-1,1]){
++      box(cream,edge*.967,1.4,at(.035),.975,2.54,.07);
++      box(steel,edge*.495,1.26,at(-.01),.06,2.25,.052,.009);
++      box(rubber,edge*.462,1.26,at(-.018),.015,2.25,.041);
++      box(enamel,edge*.389,1.64,at(0),.132,1,.047);
++      box(rubber,edge*.331,1.64,at(-.022),.046,1.012,.052,.011);
++      box(steel,edge*.311,1.64,at(-.036),.009,.958,.022);
++      box(steel,edge*.982,.222,at(-.012),.91,.156,.024);
++    }
++    box(cream,0,2.51,at(.035),.99,.32,.07);
++    box(enamel,0,.64,at(0),.91,1,.047);
++    box(enamel,0,2.25,at(0),.91,.22,.047);
++    for(const edge of [-1,1]){
++      box(rubber,0,1.64+edge*.496,at(-.022),.698,.05,.052,.013);
++      box(steel,0,1.64+edge*.471,at(-.036),.627,.009,.022);
++    }
++    face(glass,0,1.64,at(.002),.65,.974,yaw,cap);
++    box(steel,0,.269,at(-.03),.87,.201,.016,.006);
++    box(steel,0,1.006,at(-.03),.344,.089,.016,.006);
++    face(label,0,1.006,at(-.04),.327,.069,yaw,cap);
++    for(const y of [.43,1.29,2.09]) rod(-.46,y,at(-.039),.02,.139);
++    for(const y of [.746,1.032]){
++      box(bronze,.356,y,at(-.036),.079,.058,.032,.012);
++      rod(.356,y,at(-.071),.016,.084,true);
++    }
++    rod(.356,.889,at(-.111),.018,.318);
++    rod(.356,.623,at(-.032),.03,.027,true);
++    box(rubber,.356,.623,at(-.047),.007,.029,.005);
++    box(rubber,0,2.5,at(-.02),1.4,.275,.05);
++    face(display,0,2.5,at(-.05),1.29,.24,yaw,cap);
+     for (const x of [-.94,.94]) {
+-      box(bronze,x,1.65,s*(end-.02),.59,.87,.045);
+-      face(ad,x,1.65,s*(end-.05),.54,.82,s>0 ? Math.PI : 0, cap);
++      box(bronze,x,1.65,at(-.02),.59,.87,.045,.01);
++      face(x*s>0 ? notice : ad,x,1.65,at(-.05),.54,.82,yaw,cap);
++      for(const y of [.186,.352]) rod(x*.424,y,at(-.039),.007,.006,true);
++    }
++
++    // Equipment lives beyond the walkable aisle. The console and the
++    // driver's chair can be seen from both sides of the front screen.
++    box(0x373f40,0,2.313,at(.093),.628,.398,.038);
++    box(0x373f40,0,.644,at(.093),.628,1.057,.038);
++    box(0x404d54,0,.61,at(1.095),2.87,1.19,.552);
++    box(0x28353c,0,1.21,at(1.074),2.9,.115,.682,.036);
++    box(0x293438,0,2.555,at(.72),2.94,.165,1.39);
++    for(const side of [-1,1]) box(0x313d43,side*.398,1.834,at(1.345),.145,1.29,.148);
++    box(0x242e32,0,2.436,at(1.25),2.95,.083,.078);
++    if(s<0) box(0x192b36,0,1.76,at(1.365),2.91,1.5,.06);
++    for(const side of [-1,1]){
++      box(0x343d40,side*.883,1.378,at(.093),1.141,2.484,.038);
++      box(0x404846,side*.883,1.912,at(.127),.771,.801,.044,.016);
++      box(0x1f2b31,side*.731,2.325,at(1.316),1.274,side>0 ? .263 : .139,.033);
++      box(0x607179,side*1.421,1.47,at(.75),.11,2.65,1.341);
++      box(0x242c30,side*.73,2.354,at(1.24),1.28,.036,.063);
++      box(0x232e34,side*.69,1.37,at(1.157),1.14,.265,.247,.042);
++      for(let i=0;i<3;i++){
++        const x=side*(.256+i*.231);
++        rod(x,1.378,at(1.03),.09,.026,true);
++        add(new THREE.CylinderGeometry(.079,.079,.01,20).rotateX(Math.PI/2),0x101b22,x,1.378,at(1.014));
++        for(let j=-4;j<=4;j++){
++          const g=new THREE.BoxGeometry(.005,.014,.007).rotateZ(j*.52);
++          add(g,0xe6ebc6,x-.065*Math.sin(j*.52),1.378+.065*Math.cos(j*.52),at(1.007));
++        }
++        add(new THREE.BoxGeometry(.006,.084,.006).rotateZ(side*.92),0xff8243,x-side*.021,1.395,at(1.004));
++      }
++      for(let i=0;i<11;i++){
++        box([0xb83e25,0x485254,0xffce5b,0x5ac3a7][i%4],side*(.125+i*.064),1.289,at(.89),.043,.042,.046,.008);
++      }
+     }
++    rod(-.158,1.398,at(.813),.019,.28);
++    box(0x23262b,-.158,1.536,at(.813),.161,.071,.075,.026);
++    box(0x243742,-.676,1.245,at(.36),.534,.742,.201,.083);
++    box(0x293b45,-.676,1.705,at(.36),.365,.236,.176,.063);
+ 
+     flush(cap);
+-    interiors.add(cap);
++    (s>0 ? interiors : rear).add(cap);
+   }
+ 
+   // Each gangway spans both end partitions and the flexible coupling.
+@@ -355,7 +465,7 @@ export function makeInteriors(centers, offsets, leaf) {
+       box(steel,side*.935,1.23,z,.06,2.2,.16);
+       box(0xd04e29,side*1.006,1.23,z+s*.06,.05,2.16,.016);
+       box(bronze,side*1.225,1.58,z+s*.07,.37,.55,.028);
+-      face(ad,side*1.225,1.58,z+s*.09,.338,.515,s<0 ? Math.PI : 0,bridge);
++      face(side>0 ? ad : notice,side*1.225,1.58,z+s*.09,.338,.515,s<0 ? Math.PI : 0,bridge);
+     }
+     box(0x574958,s*.981,1.22,0,.09,2.22,length);
+     rod(s*(aisleHalf+.023),1.08,0,.023,length-.09,true);
+@@ -389,7 +499,7 @@ export function makeInteriors(centers, offsets, leaf) {
+       });
+       face(sign,0,2.5,s*(half+.086),1.3,.236,s<0 ? Math.PI : 0,link);
+     }
+-    interiors.add(link);
++    rear.add(link);
+   }
+-  return interiors;
++  return { interiors, rear };
+ }
+diff --git a/src/doors.js b/src/doors.js
+index dbc4b36..5db73db 100644
+--- a/src/doors.js
++++ b/src/doors.js
+@@ -1,7 +1,7 @@
+ import * as THREE from 'three';
+ import { canvasTexture } from './materials.js';
+ 
+-export function createDoorways(scene, train, carCenters, offsets, template, interior) {
++export function createDoorways(scene, train, carCenters, offsets, template, rearInterior) {
+   const centers = carCenters.flatMap((center, i) =>
+     offsets.map(offset => ({ z: center+offset, car: i+1 })));
+   // Share the same metalwork and glass for all nine platform door pairs.
+@@ -48,7 +48,7 @@ export function createDoorways(scene, train, carCenters, offsets, template, inte
+     return door;
+   });
+ 
+-  interior.visible = false;
++  rearInterior.visible = false;
+   // One drive for every train door and its corresponding platform gate.
+   // Only a fully open, stationary set provides a walkable passage.
+   let progress = 0;
+@@ -71,7 +71,7 @@ export function createDoorways(scene, train, carCenters, offsets, template, inte
+         this.gatesMoved = true;
+       }
+       const dx = position.x - (train.position.x+1.6);
+-      interior.visible = dx < 0 || progress > 0;
++      rearInterior.visible = dx < 0 || progress > 0;
+       return doors.find(door => {
+         const dz = position.z - (train.position.z + door.z);
+         return Math.abs(dz) < 1.25 && dx*dx + dz*dz < 2.65**2;
+diff --git a/src/grove.js b/src/grove.js
+index d713234..8c8f217 100644
+--- a/src/grove.js
++++ b/src/grove.js
+@@ -2,61 +2,108 @@ import * as THREE from 'three';
+ import { randomSource } from './coast.js';
+ import { canvasTexture } from './materials.js';
+ 
+-// Four sprays of leaves, with holes between the twigs and warm tips above
+-// cool inner leaves. Their centres overlap, leaving the margins airy.
++// Tapered leaflets arranged along lateral stems, with daylight between
++// separate shoots. Keep the atlas deterministic for the comparison views.
+ function sprays() {
+   const random=randomSource(7241);
+   const map=canvasTexture(1024,1024,ctx=>{
+-    for(let k=0;k<4;k++) {
++    function shoot(x,y,dx,dy,width,light,shape) {
++      const length=Math.hypot(dx,dy);
++      ctx.strokeStyle='#594e3b';
++      ctx.lineWidth=1.4;
++      ctx.beginPath();
++      ctx.moveTo(x,y);
++      ctx.lineTo(x+dx,y+dy);
++      ctx.stroke();
++      const count=shape===2 ? 48 : 32;
++      for(let j=0;j<count;j++){
++        const t=random(), side=j%2 ? 1 : -1;
++        const offset=side*width*Math.sin(t*2.69+.45)*random();
++        const px=x+dx*t+offset*dy/length;
++        const py=y+dy*t-offset*dx/length;
++        const angle=Math.atan2(dy,dx)+side*(.44+random()*1.03);
++        const a=6+random()*12, b=a*(shape===0 ? .19 : .32);
++        const v=Math.min(255,Math.round(132+light*42-py*.31+(random()-.5)*111));
++        ctx.save();
++        ctx.translate(px,py);
++        ctx.rotate(angle);
++        ctx.fillStyle='rgb('+v+','+Math.round(v*.84+23)+','+Math.round(v*.62+39)+')';
++        ctx.beginPath();
++        ctx.moveTo(-a*.5,0);
++        ctx.quadraticCurveTo(0,-b,a*.76,0);
++        ctx.quadraticCurveTo(0,b,-a*.5,0);
++        ctx.fill();
++        ctx.restore();
++      }
++    }
++    for(let k=0;k<4;k++){
+       ctx.save();
+       ctx.translate(256+512*(k%2),256+512*Math.floor(k/2));
+-      const count=[61,42,78,55][k];
+-      for(let i=0;i<count;i++){
+-        const a=i*2.4, r=165*Math.sqrt(random());
+-        const x=Math.cos(a)*r, y=Math.sin(a)*r+.13*x;
+-        const radius=33+random()*33;
+-        const shade=(1-y/220)*.3+random()*.22+.062*x/220;
+-        for(let j=0;j<150;j++) {
+-          const angle=random()*6.28, l=radius*Math.sqrt(random());
+-          const dx=l*Math.cos(angle), dy=l*Math.sin(angle);
+-          const f=Math.max(0,shade-.28*dy/radius+.35*random()-.19);
+-          const v=55+Math.round(f*180);
+-          ctx.fillStyle='rgb('+v+','+Math.round(v*.86+15)+','+Math.round(v*.47+46)+')';
+-          ctx.beginPath();
+-          ctx.ellipse(x+dx,y+dy,3+random()*8,1.7+random()*3,angle+.9*random(),0,6.29);
+-          ctx.fill();
++      for(let i=0;i<22;i++){
++        const angle=i*2.4, d=75+random()*85;
++        const dx=d*Math.cos(angle), dy=d*Math.sin(angle);
++        shoot(0,0,dx,dy,18,0,k);
++        for(let j=0;j<9;j++){
++          const rot=angle+(j%2 ? -1 : 1)*(.5+random()*.97);
++          const len=38+random()*53;
++          const t=.17+j*.098;
++          shoot(dx*t,dy*t,Math.cos(rot)*len,Math.sin(rot)*len,23,i/22,k);
+         }
+       }
+       ctx.restore();
+     }
++    // Reserve a solid texel at the centre of the first spray for the
++    // geometric leaves. CanvasTexture flips the V coordinate on upload.
++    ctx.fillStyle='#dfeda3';
++    ctx.fillRect(253,765,6,6);
+   });
+-  return new THREE.MeshBasicMaterial({map,alphaTest:.41,side:THREE.DoubleSide});
++  return new THREE.MeshBasicMaterial({map,alphaTest:.32,side:THREE.DoubleSide});
+ }
+ 
+ export function grove(scene,b) {
+   const random=randomSource(9027);
++  const detail=randomSource(842);
+   const pos=[],uv=[],colors=[],indices=[];
+-  const palette=[0x93a94d,0x728e44,0x618351,0x859347,0x597c48,0xaaa24d];
++  const palette=[0xa2b761,0x81a85d,0x67936d,0x8ba45a,0x5a875b,0xafac5b];
+   const tint=()=>palette[Math.floor(random()*palette.length)];
+   const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
+   function spray(x,y,z,w,h,yaw,color,light){
+     const i=pos.length/3, k=Math.floor(random()*4);
+-    // Keep distant sprays broad in projection from the station.
+-    if(x< -26 && Math.abs(Math.sin(yaw))<.36) yaw+=.84;
++    // Keep sprays broad in projection from the station.
++    if(Math.abs(Math.sin(yaw))<.34) yaw+=.82;
+     const turn=new THREE.Euler(random()*.94-.47,yaw,random()*.65-.325,'YXZ');
+     const rgb=new THREE.Color(color).multiplyScalar(light);
+     for(const [u,v] of [[0,0],[1,0],[0,1],[1,1]]) {
+       const p=vec((u-.5)*w,(v-.5)*h,0).applyEuler(turn);
+       pos.push(x+p.x,y+p.y,z+p.z);
+       uv.push((u+k%2)/2,(v+Math.floor(k/2))/2);
+-      const l=v ? 1.58 : .37;
++      const l=v ? 1.49 : .38;
+       colors.push(rgb.r*l,rgb.g*l,rgb.b*l);
+     }
+     indices.push(i,i+1,i+2,i+2,i+1,i+3);
+   }
++  // The closest crowns also have individual leaves facing different
++  // directions. Use a separate generator to keep the lot layout stable.
++  function leaves(p,size,color,light){
++    const tint=new THREE.Color(color);
++    for(let k=0;k<26;k++){
++      const r=size*(.06+detail()*.19), a=detail()*6.28;
++      const x=p.x+r*Math.cos(a), y=p.y+size*(detail()-.54)*.325, z=p.z+r*Math.sin(a);
++      const i=pos.length/3;
++      const f=light*(.57+detail()*1.21);
++      const tilt=detail()*2-1, w=.031+detail()*.04;
++      for(const [u,v] of [[-1,0],[0,.39],[1,0],[0,-.39]]){
++        pos.push(x+w*(u*Math.cos(a)-v*Math.sin(a)),y+w*(u*tilt+v*.38),z+w*(u*Math.sin(a)+v*Math.cos(a)));
++        uv.push(.25,.25);
++        colors.push(tint.r*f,tint.g*f,tint.b*f);
++      }
++      indices.push(i,i+1,i+2,i,i+2,i+3);
++    }
++  }
+   function shrub(x,y,z,r,color=tint(),n=5) {
+     for(let j=0;j<n;j++){
+       const a=j*2.4+random(), d=random()*.6*r;
++      if(x>-14 && Math.abs(z)<36) leaves(vec(x+Math.sin(a)*d,y+r*.45,z+Math.cos(a)*d),r,color,1.03);
+       spray(x+Math.sin(a)*d,y+r*.32-d*.4,z+Math.cos(a)*d,
+         r*(1.4+random()),r*(1+random()*.61),a,color,.79+.68*random());
+     }
+@@ -72,16 +119,26 @@ export function grove(scene,b) {
+     const bark=random()>.5 ? 0x554438 : 0x493c32;
+     const color=tint(), count=near ? 8+Math.floor(random()*5) : 5;
+     const branch=(a,c,w)=>b.branch(a,c,w,bark);
+-    branch(foot,fork,h*.042);
++    if(near){
++      const base=foot.clone().lerp(fork,.59);
++      base.x+=h*.026;
++      branch(foot,base,h*.051);
++      branch(base,fork,h*.034);
++    }else branch(foot,fork,h*.042);
++    let trunk=fork;
+     const spin=random()*6.28;
+     for(let j=0;j<count;j++){
+       const a=j*2.4+spin, t=j/(count-1), d=radius*(.62+random()*.38)*(1-t*.84);
+       const tip=vec(fork.x+Math.cos(a)*d,y+h*(.51+t*.44),fork.z+Math.sin(a)*d);
+       const width=radius*(1.09+random()*.69);
+       if(near) {
+-        const elbow=fork.clone().lerp(tip,.56);
++        const joint=fork.clone().lerp(vec(fork.x,y+h*.82,fork.z),t*.94);
++        joint.z+=Math.sin(t*8)*h*.022;
++        if(j) branch(trunk,joint,h*(.031-.019*t));
++        trunk=joint;
++        const elbow=joint.clone().lerp(tip,.56);
+         elbow.y-=h*.054;
+-        branch(fork,elbow,h*.021);
++        branch(joint,elbow,h*(.019-.008*t));
+         branch(elbow,tip,h*.011);
+         for(let s=0;s<3;s++){
+           const rot=a+s*2.1, p=tip.clone();
+@@ -89,7 +146,14 @@ export function grove(scene,b) {
+           p.z+=Math.cos(rot)*width*.27;
+           p.y+=(random()-.52)*width*.46;
+           branch(elbow,p,h*.005);
+-          spray(p.x,p.y,p.z,width*.86,width*.62,rot,color,.78+t*.52);
++          for(let j=0;j<3;j++){
++            const a=rot+j*2.1, dist=width*(.17+.15*detail());
++            const q=vec(p.x+Math.cos(a)*dist,p.y+dist*(detail()-.25),p.z+Math.sin(a)*dist);
++            branch(p,q,h*.0036);
++            spray(q.x,q.y,q.z,width*.59,width*(.27+detail()*.22),a,color,.99+t*.58);
++            if(x>-17 && j===0) leaves(q,width*.69,color,1.3);
++          }
++          spray(p.x,p.y,p.z,width*.92,width*.6,rot,color,.78+t*.52);
+         }
+       }
+       spray(tip.x,tip.y,tip.z,width*1.4,width,a,color,.73+t*.58);
+@@ -102,9 +166,9 @@ export function grove(scene,b) {
+     geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+     geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+     geo.setIndex(indices);
+-    const leaves=sprays();
+-    leaves.vertexColors=true;
+-    const mesh=new THREE.Mesh(geo,leaves);
++    const material=sprays();
++    material.vertexColors=true;
++    const mesh=new THREE.Mesh(geo,material);
+     mesh.castShadow=true;
+     scene.add(mesh);
+   }
+diff --git a/src/hillside.js b/src/hillside.js
+index be80c11..30f8b54 100644
+--- a/src/hillside.js
++++ b/src/hillside.js
+@@ -28,23 +28,64 @@ function roofTiles() {
+     roughness:.52,side:THREE.DoubleSide,vertexColors:true});
+ }
+ 
+-function windows(){
+-  const map=canvasTexture(128,128,ctx=>{
+-    const sky=ctx.createLinearGradient(0,0,0,128);
+-    for(const [stop,color] of [[0,'#474238'],[.17,'#929ca4'],[.57,'#d6def0'],[.62,'#7e7970'],[1,'#423c39']])
+-      sky.addColorStop(stop,color);
+-    ctx.fillStyle=sky;
+-    ctx.fillRect(0,0,128,128);
+-    ctx.fillStyle='#f5ecdd61';
+-    for(let i=0;i<5;i++) for(const s of [0,1]) ctx.fillRect(s?125-i*4:i*4,2,3,126);
++function windows(envMap,open){
++  const map=canvasTexture(384,384,ctx=>{
++    const light=ctx.createLinearGradient(0,0,0,384);
++    for(const [stop,color] of [[0,'#14181a'],[.27,'#252832'],[.64,'#485364'],[.66,'#384246'],[1,'#1d242a']])
++      light.addColorStop(stop,color);
++    ctx.fillStyle=light;
++    ctx.fillRect(0,0,384,384);
++    // Uneven folds in the sheers behind the sliding sash.
++    for(let i=0;i<384;i++){
++      if(Math.abs(i-179)<open) continue;
++      const u=i+.71*Math.sin(i*.21);
++      const v=Math.round(177+28*Math.sin(.39*u)+17*Math.sin(.71*u));
++      ctx.fillStyle='rgb('+v+','+v+','+(v-9)+')';
++      ctx.fillRect(i,10,1,357+Math.sin(i*.31)*2);
++    }
++    const reflection=ctx.createLinearGradient(0,0,0,384);
++    for(const [stop,color] of [[0,'#1a191bda'],[.23,'#45526755'],[.54,'#a4c1d14e'],[.61,'#d3d6cc56'],[.63,'#47575f42'],[1,'#222020a6']])
++      reflection.addColorStop(stop,color);
++    ctx.fillStyle=reflection;
++    ctx.fillRect(0,0,384,384);
++  });
++  return new THREE.MeshStandardMaterial({map,roughness:.19,metalness:.23,envMap,envMapIntensity:.52});
++}
++
++function fanCover(){
++  const map=canvasTexture(256,256,ctx=>{
++    ctx.fillStyle='#d9d7c9';
++    ctx.fillRect(0,0,256,256);
++    ctx.fillStyle='#1d2428';
++    ctx.beginPath();
++    ctx.arc(128,128,122,0,Math.PI*2);
++    ctx.fill();
++    ctx.translate(128,128);
++    ctx.strokeStyle='#babcb6';
++    ctx.lineWidth=3;
++    for(let i=0;i<24;i++){
++      ctx.rotate(Math.PI/12);
++      ctx.beginPath();
++      ctx.moveTo(0,0);
++      ctx.lineTo(122,0);
++      ctx.stroke();
++    }
++    for(let i=22;i<123;i+=9){
++      ctx.beginPath();
++      ctx.arc(0,0,i,0,2*Math.PI);
++      ctx.stroke();
++    }
++    ctx.fillStyle='#d4d4c6';
++    ctx.fillRect(-16,-16,32,32);
+   });
+-  return new THREE.MeshStandardMaterial({map,roughness:.27,metalness:.14});
++  return new THREE.MeshStandardMaterial({map,roughness:.72});
+ }
+ 
+ export function hillside(scene,b,plants) {
+   const random=randomSource(1643), pick=list=>list[Math.floor(random()*list.length)];
+   const {box,alloy}=b;
+-  const panes=windows();
++  const glazing=[9,58,122].map(gap=>windows(alloy.envMap,gap));
++  const fan=fanCover();
+   const positions=[],uv=[],colors=[],faces=[];
+   const contact=canvasTexture(128,128,ctx=>{
+     const shade=ctx.createRadialGradient(64,64,0,64,64,64);
+@@ -64,6 +105,7 @@ export function hillside(scene,b,plants) {
+       const p=world(u,v,w);
+       box(p.x,p.y,p.z,dx,dy,dz,color,mat,tilt,null,false,angle);
+     }
++    const panes=glazing[Math.floor(Math.abs(z))%3];
+     const plaster=pick([0xe6ddc9,0xc1b29a,0xd0cbc1,0xffefd5,0xada79d]);
+     const timber=pick([0x674634,0x564139,0x453a35,0x877666]);
+     const tile=pick([0x747d87,0x696e77,0x626878,0x966a59,0x788696]);
+@@ -80,6 +122,11 @@ export function hillside(scene,b,plants) {
+       part(w-.83,height*.59+.68,side*(d+.16),1.45,.082,.39,tile);
+     }
+     const balcony=levels===2 && (near || random()>.32);
++    if(near && Math.cos(z*.72)>.05){
++      for(let i=0;i<Math.floor((height-.36)/.173);i++){
++        part(w+.004,.43+i*.173,0,.048,.165,2*d-.11,plaster,undefined,-.112);
++      }
++    }
+     for(let j=0;j<levels;j++){
+       const floor=j*2.78;
+       part(w+.032,floor+.32,0,.13,.15,2*d+.12,timber);
+@@ -88,8 +135,9 @@ export function hillside(scene,b,plants) {
+         const sill=floor+(j && balcony ? .44 : .69);
+         const high=floor+2.37, center=(high+sill)/2;
+         part(w+.02,center,mid,.12,high-sill+.15,span+.15,timber);
+-        part(w+.086,center,mid,.034,high-sill,span,glass,panes);
+-        for(const k of [-1,0,1]) part(w+.12,center,mid+k*span/4,.052,high-sill,.048,timber);
++        const curtain=glazing[Math.floor(Math.abs(z+side*3.77+j))%3];
++        part(w+.086,center,mid,.034,high-sill,span,0xdcdedf,curtain);
++        for(const k of (Math.sin(z)<0 ? [0] : [-1,0,1])) part(w+.12,center,mid+k*span/4,.052,high-sill,.048,timber);
+         part(w+.127,high-.33,mid,.062,.048,span,timber);
+         part(w+.13,sill-.064,mid,.35,.085,span+.26,timber);
+         if(near){
+@@ -106,7 +154,17 @@ export function hillside(scene,b,plants) {
+       const span=1.59*d;
+       part(w+.47,3.02,0,1.08,.19,span+.16,0x897d70);
+       for(const h of [3.21,4.07]) part(w+1,h,0,.07,.067,span+.08,0x423f3c,alloy);
+-      for(let i=0;i<=24;i++) part(w+1,3.58,span*(i/24-.5),.036,.98,.035,0x504943);
++      const solid=Math.sin(z)<-.23;
++      if(solid){
++        part(w+1,3.48,0,.082,.71,span+.04,plaster);
++        for(let i=-3;i<=3;i++) part(w+1.047,3.48,span*i/7,.019,.7,.023,timber);
++        part(w+1,3.845,0,.107,.034,span+.04,timber);
++      }
++      for(let i=0;i<=24;i++){
++        const post=i%6===0;
++        part(w+1,solid ? 3.93 : 3.58,span*(i/24-.5),post ? .054 : .031,
++          solid ? .245 : .98,post ? .048 : .025,0x504943);
++      }
+       for(const side of [-1,1]){
+         part(w+.5,4.07,side*span/2,1,.065,.066,timber);
+         part(w+.87,1.52,side*span*.47,.102,3.04,.102,timber);
+@@ -120,6 +178,47 @@ export function hillside(scene,b,plants) {
+     part(0,height+rise+.19,0,.25,.23,ridge*2+.32,tile);
+     part(w+.09,height/2,d-.12,.087,height,.087,0x686262,alloy);
+     if(near){
++      // Downpipe, gutter, fascia and exposed rafter ends.
++      part(a+.095,height-.012,0,.114,.125,2*l+.16,0x524e4a);
++      part(a+.143,height+.068,0,.04,.032,2*l+.16,0x928781,alloy);
++      const pipe=(from,to,r=.068)=>b.line(world(...from),world(...to),r,r,0xaca297,undefined,true);
++      pipe([a+.09,height,d-.13],[w+.134,height-.24,d-.13]);
++      pipe([w+.134,height-.24,d-.13],[w+.134,.154,d-.13],.089);
++      for(let v=.4;v<height;v+=1.27) part(w+.12,v,d-.13,.18,.036,.117,0x584f48);
++      for(let k=-9;k<=9;k++) part(w+.27,height-.119,l*k/10,.61,.076,.069,timber);
++      // Electrical service box and conduits on the return wall.
++      for(const side of [-1,1]){
++        part(w-1.46,1.79,side*(d+.106),.267,.418,.19,0xc2b8ab);
++        part(w-1.46,1.826,side*(d+.207),.164,.103,.024,0x393f40);
++        pipe([w-1.46,2,side*(d+.085)],[w-1.46,height-.11,side*(d+.085)],.032);
++      }
++      // A single condenser with a louvred service panel, mounted on feet.
++      const unitSide=Math.cos(z)>.1 ? 1 : -1;
++      const pos=unitSide*(d*.57), base=balcony?3.115:.29;
++      const u=w+(balcony ? .51 : .44);
++      part(u,base+.389,pos,.415,.593,.943,0xdedbca);
++      for(const k of [-1,1]) part(u,base+.055,pos+.31*k,.41,.11,.094,0x67615b);
++      b.face(...world(u+.211,base+.394,pos+.135).toArray(),.527,.527,fan,angle+Math.PI/2);
++      for(let k=0;k<12;k++) part(u+.209,base+.132+k*.031,pos-.311,.014,.012,.227,0x575956);
++      part(u+.213,base+.593,pos-.31,.017,.05,.163,0x287483);
++      pipe([u,base+.32,pos],[w+.193,base+.32,pos+.55*unitSide],.046);
++      if(balcony){
++        for(const k of [-1,1]){
++          const edge=k*d*.795;
++          pipe([w+.67,height-.12,edge],[w+.67,height-.61,edge],.022);
++          for(let j=1;j<5;j++) part(w+j*.203,3.59,edge,.031,.941,.034,0x524b45);
++        }
++        pipe([w+.67,height-.58,-d*.86],[w+.67,height-.58,d*.86],.032);
++        if(Math.sin(z)>.02){
++          for(let i=0;i<3;i++){
++            const p=-unitSide*(.31+i*.465);
++            const col=[0xcbd8dc,0x749394,0xeae2cb][i];
++            part(w+.675,height-.961,p,.058,.791,.417,col);
++            for(let k=0;k<4;k++) part(w+.707,height-.961,p+k*.099-.155,.024,.791,.019,col);
++            for(const k of [-1,1]) part(w+.685,height-.574,p+k*.155,.084,.093,.03,0x615e59);
++          }
++        }
++      }
+       for(let i=-12;i<=12;i++) {
+         const end=i*l/12;
+         b.line(world(a-.06,height+.18,end),world(a+.085,height+.15,end),
+diff --git a/src/main.js b/src/main.js
+index 35709ac..c895bc7 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -612,7 +612,12 @@ if (location.hash === '#arrival' || location.hash === '#bay-arrival') {
+ 
+ // The ordinary start is already at the platform. Moving preview links
+ // keep the doors locked until the same stop as a full round trip.
+-if (trainState === 'parked') {
++if (location.hash === '#aisle') {
++  passenger = new THREE.Vector3(0, 1.54, centers[0]+5.36);
++  camera.rotation.x = -.127;
++  placePassengerCamera();
++  showInput();
++} else if (trainState === 'parked') {
+   doors.openAll();
+   showInput();
+ }
+diff --git a/src/sunlight.js b/src/sunlight.js
+index 00670f2..98cbe32 100644
+--- a/src/sunlight.js
++++ b/src/sunlight.js
+@@ -27,12 +27,14 @@ export function cabinLighting(shader, train, sky, centers) {
+       ambient += inside * vec3(.29,.16,.05)*(lamp + ceiling);
+       ambient = mix(ambient, vec3(.64,.53,.68), coast);
+       color *= mix(ambient, vec3(1.), ceiling*.75);
+-      if (coast > 0.) {
++      // The platform roof cuts off the higher rays at the station.
++      float station=(1.-daylight.y)*(1.-inside);
++      if (coast+station > 0.) {
+         float span = max(0.,1.43-p.x);
+         float slope = sunDir.z / sunDir.x;
+         float hit = dz + span*slope;
+         // Include diffuse bounce from the bright water on lower surfaces.
+-        float h = p.y + span * (.49 + .10*abs(slope));
++        float h = p.y + span * mix(.435,.49 + .10*abs(slope),daylight.y);
+         float blur = .012+.018*span;
+         float bay = abs(hit)-2.68;
+         float sash = pane(bay,1.665,blur)*pane(h-1.735,.54,blur);
+@@ -44,9 +46,20 @@ export function cabinLighting(shader, train, sky, centers) {
+         float postZ = railPoint.z + (4.15-p.x)*slope;
+         float pole = pane(mod(postZ+136.+16.,32.)-16.,.145,.16);
+         float sunlit = opening * (1.-.93*pole) * smoothstep(-4.,1.,-tunnel);
++        float canopy=1.-smoothstep(3.14,3.32,p.y+(3.76-p.x)*.435);
++        float column=pane(mod(postZ+3.,6.)-3.,.14,.12);
++        color += station*opening*canopy*(1.-column)*vec3(.28,.206,.102)*(.42+color);
+         color += coast * (sunlit * (color*vec3(.91,.69,.28)+vec3(.28,.17,.052))
+                         + vec3(.09,.044,.012)*smoothstep(-1.4,1.4,p.x));
+       }
++      // Broad scuffed reflections from the diffusers in the vinyl.
++      if(p.y < .146 && abs(p.x)<1.43 && abs(dz)<6.46){
++        vec3 view=railPoint-cameraPosition;
++        vec2 ceilingHit=p.xz+view.xz*(2.413/max(.14,-view.y));
++        float line=pane(abs(ceilingHit.x)-.563,.17,.48);
++        float gleam=line*(.66+.34*pane(mod(ceilingHit.y-firstCar+1.27,2.54)-1.27,.96,.29));
++        color+=vec3(.121,.119,.112)*gleam*(1.-.3*inside);
++      }
+       return color + vec3(.33,.20,.085)*bloom;
+     }
+     void main() {`).replace('#include <colorspace_fragment>', `
+@@ -55,3 +68,59 @@ export function cabinLighting(shader, train, sky, centers) {
+     gl_FragColor = sRGBTransferEOTF(gl_FragColor);
+     #include <colorspace_fragment>`);
+ }
++
++// The chrome, cloth, enamel and lamp covers share the same merged buffer.
++// Evaluate the long bands of light from the coach in reflected directions.
++export function coachFinish(shader) {
++  shader.vertexShader = 'attribute float finishId; varying float surface; varying vec3 facing;\n' +
++    shader.vertexShader.replace('#include <begin_vertex>', `
++      #include <begin_vertex>
++      surface=finishId;
++      facing=normal;
++    `);
++  shader.fragmentShader = 'varying float surface; varying vec3 facing;\n' +
++    shader.fragmentShader.replace('#include <color_fragment>', `
++      #include <color_fragment>
++      vec3 local=railPoint-carOrigin;
++      vec3 n=normalize(facing);
++      vec3 eye=normalize(cameraPosition-railPoint);
++      vec3 r=reflect(-eye,n);
++      float rim=pow(1.-clamp(dot(eye,n),0.,1.),3.);
++      float z=mod(local.z-firstCar+8.,16.)-8.;
++      if(surface > 2.5) {
++        float flute=cos(780.*local.x)*.12*(1.-smoothstep(.002,.007,fwidth(local.x)));
++        diffuseColor.rgb=vec3(2.36,2.31,2.06)*(1.+flute);
++      } else if(surface > 1.5) {
++        // Moquette with a staggered broken twill. Filter out details below one pixel.
++        vec2 st=vec2(z,local.y+abs(local.x));
++        vec2 weave=st*vec2(44.,86.);
++        float fade=1.-smoothstep(.28,.95,length(fwidth(weave)));
++        weave.x+=floor(weave.y)*.37;
++        vec2 f=fract(weave)-.5;
++        float yarn=fract(52.982*fract(dot(floor(weave),vec2(.06711,.005837))));
++        float stitch=pane(f.x+f.y*.28,.115,.07)*pane(f.y,.32,.08);
++        float seat=mod(abs(z)-2.68+.235,.47)-.235;
++        float seam=pane(abs(seat)-.188,.008,.005);
++        float band=pane(mod(st.x+.55*st.y,.145)-.0725,.015,.012);
++        float contact=smoothstep(.0,.087,abs(local.y-.696)+abs(abs(local.x)-1.177));
++        diffuseColor.rgb*=(.71+.29*contact)*(.68+.32*pane(seat,.213,.036));
++        diffuseColor.rgb*=1.-.22*seam+.13*band+fade*(yarn-.5)*.44;
++        diffuseColor.rgb+=fade*stitch*(.02+.17*band+.11*step(.72,yarn))*vec3(.91,.72,.53);
++        diffuseColor.rgb+=rim*vec3(.066,.047,.048);
++      } else if(surface > .5) {
++        float a=length(r.xy);
++        float h=r.y/max(.05,a);
++        float lamps=pane(abs(h)-.86,.042,.044)*step(0.,h);
++        float windowBand=pane(h-.08,.31,.04);
++        vec3 reflected=mix(vec3(.068,.062,.059),vec3(.53,.49,.44),smoothstep(.32,.45,h));
++        reflected+=mix(vec3(.17,.145,.103),vec3(.42,.53,.62),smoothstep(-.35,.35,r.x))*windowBand;
++        reflected*=1.-.75*pane(h+.08,.064,.024);
++        reflected+=vec3(1.7,1.62,1.45)*(lamps+.63*pane(h-.22,.023,.024));
++        reflected+=vec3(.24,.23,.2)*rim;
++        diffuseColor.rgb=mix(diffuseColor.rgb,reflected,.86-.58*pow(abs(n.z),8.));
++      } else {
++        diffuseColor.rgb+=.048*rim;
++        diffuseColor.rgb*=1.-.23*smoothstep(1.18,1.45,abs(local.x));
++      }
++    `);
++}
+diff --git a/src/train.js b/src/train.js
+index 2aaaebb..75c83bb 100644
+--- a/src/train.js
++++ b/src/train.js
+@@ -1,4 +1,4 @@
+-import { cabinLighting } from './sunlight.js';
++import { cabinLighting, coachFinish } from './sunlight.js';
+ import * as THREE from 'three';
+ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+@@ -73,17 +73,6 @@ function glazing({ skyColor, uniforms }, train) {
+           float stem = max(strap-.009, abs(p.y-2.24)-.08);
+           inside += vec3(.57, .42, .29)*(1.-smoothstep(.004, .012, min(ring, stem)));
+           inside *= .65+.35*smoothstep(.009, .021, u);
+-        } else {
+-          // Project the cab partition and instruments behind the glass.
+-          vec2 panel=world.xy-trainPosition.xy+view.xy*(1.14/max(incidence,.2));
+-          float opening=smoothstep(.0,.025,min(.37-abs(panel.x),.47-abs(panel.y-1.77)));
+-          inside+=opening*vec3(.24,.195,.126);
+-          float dash=abs(panel.y-1.38-.06*sin(panel.x*3.));
+-          inside+=vec3(.19,.16,.119)*exp(-55.*dash);
+-          float pillar = abs(abs(world.x-trainPosition.x+view.x*.6)-1.01);
+-          inside += vec3(.083, .093, .19)*smoothstep(1.4, 2.5, world.y);
+-          inside *= .51+.49*smoothstep(.035, .056, pillar);
+-          inside *= .45+.55*smoothstep(1.35, 1.39, world.y+view.y*.44);
+         }
+         // The near windscreen catches the sky above the overhead gantry.
+         if (outward.z > .9) {
+@@ -99,18 +88,21 @@ function glazing({ skyColor, uniforms }, train) {
+         reflected = mix(reflected,platformLight,platform*.57);
+         float mottling=texture2D(noiseMap,world.xy*vec2(.61,.17)).r;
+         vec3 color = mix(inside, reflected, .4+.5*grazing);
++        float alpha=1.;
+         if(outward.z>.9){
++          color=mix(vec3(.045,.111,.137),reflected,.56+.32*grazing);
++          alpha=gl_FrontFacing ? .39+.43*grazing : .095;
+           float u=abs(world.x-trainPosition.x);
+-          float inset=min(.642-abs(u-.711),.612-abs(world.y-1.835));
++          float inset=min(max(.276-u,.3965-abs(u-.947)),.56-abs(world.y-1.8));
+           float drops=texture2D(noiseMap,world.xy*vec2(6.31,3.73)).r;
+           float film=smoothstep(.53,.83,drops)*(1.-smoothstep(.035,.36,inset));
+           color*=.57+.43*smoothstep(.0,.128,inset);
+           color+=vec3(.057,.051,.042)*film;
+           color+=platform*vec3(.19,.12,.053)*exp(-13.*abs(world.y-2.397));
+         }
+-        color *= 1.+platform*(mottling-.5)*.23;
++        color *= 1.+platform*(mottling-.5)*.085;
+         color += vec3(.5, .32, .12)*exp(-9.*distance(ray, sun));
+-        gl_FragColor = vec4(color, 1.);
++        gl_FragColor = vec4(color, alpha);
+         gl_FragColor = sRGBTransferEOTF(gl_FragColor);
+         #include <colorspace_fragment>
+         #include <fog_fragment>
+@@ -291,34 +283,48 @@ function sides(parts, car, {glass, route, number}) {
+   }
+ }
+ 
+-function cab({add, box, disc, bar, plate}, parent, {glass, route, number, light, marker}) {
+-  box(navy, 0, 1.965, 7.885, 3.01, 1.83, .24, .117);
+-  plate(rubber, 0, 1.96, 8.009, 2.96, 1.76, .174);
+-  add(new THREE.PlaneGeometry(1.5, .281), route, 0, 2.648, 8.016);
+-  add(new THREE.PlaneGeometry(.53, .099), number, 1.071, 2.627, 8.017);
+-  for (const s of [-1, 1]) {
+-    const x = s*.711;
+-    plate(rim, x, 1.835, 8.017, 1.374, 1.302, .108);
+-    plate(navy, x, 1.835, 8.022, 1.347, 1.28, .10);
+-    plate(glass, x, 1.835, 8.028, 1.284, 1.224, .084);
+-    // Corner fasteners and a narrow polished drip rail over each seal.
+-    box(rim,x,2.507,8.046,1.25,.022,.04);
+-    for(const side of [-1,1]) for(const y of [1.26,2.41])
+-      disc(silver,x+side*.632,y,8.037,.018,.021);
+-    // Wiper spindle, arm and blade.
+-    disc(steel, s*1.06, 1.153, 8.046, .055, .054);
+-    bar(rubber, [s*1.06, 1.153, 8.058], [s*.563, 1.646, 8.058], .035, .023);
+-    bar(steel, [s*.813, 1.312, 8.075], [s*.307, 2.016, 8.075], .042, .018);
+-    bar(rubber, [s*.81, 1.308, 8.09], [s*.308, 2.02, 8.09], .019);
+-    // Recessed lamps with a separate red marker on the outboard end.
+-    box(steel, s*1.033, .63, 7.938, .746, .365, .214, .078);
+-    plate(rubber, s*1.033, .63, 8.049, .701, .312, .066);
+-    for (const offset of [.808, 1.049, 1.26]) {
+-      const head = offset < 1.2;
+-      disc(rim, s*offset, .63, 8.066, head ? .114 : .076, .032);
+-      disc(head ? light : marker, s*offset, .63, 8.09, head ? .089 : .055, .02);
+-      if (head) flare(parent, [s*offset, .63, 8.15], .89);
++function cab({add, box, disc, bar, plate}, parent, {windshield, route, number, light, marker}) {
++  // Pressed cream front with two driving windows and a narrower gangway
++  // light. Keep the sill, headlight cups and coupler inside the stop line.
++  box(cream,0,1.94,7.874,3.028,1.91,.247,.113);
++  plate(steel,0,1.348,8.002,.862,2.318,.087);
++  plate(rim,0,1.348,8.006,.831,2.286,.078);
++  plate(rubber,0,1.348,8.009,.793,2.247,.067);
++  plate(cream,0,1.348,8.013,.763,2.217,.061);
++  for(const [y,h] of [[.6,.32],[.83,.04]]) box(orange,0,y,8.02,.76,h,.013);
++  plate(rubber,0,2.676,8.016,1.12,.285,.042);
++  add(new THREE.PlaneGeometry(1.056,.21),route,0,2.676,8.02);
++  for(const s of [-1,0,1]){
++    const x=s*.947, w=s ? .793 : .552;
++    plate(rim,x,1.8,8.017,w+.097,1.215,.103);
++    plate(rubber,x,1.8,8.022,w+.068,1.184,.097);
++    plate(windshield,x,1.8,8.028,w,1.12,.076);
++    box(silver,x,2.437,8.046,w+.09,.017,.04);
++    for(const side of [-1,1]) for(const y of [1.259,2.343])
++      disc(rim,x+side*(w*.5+.006),y,8.037,.01,.021);
++  }
++  for (const s of [-1,1]) {
++    const x=s*.947;
++    disc(steel,s*1.22,1.152,8.046,.037,.054);
++    bar(rubber,[s*1.22,1.152,8.058],[s*.926,1.635,8.058],.025,.021);
++    bar(steel,[s*1.114,1.328,8.075],[s*.689,1.978,8.075],.028,.016);
++    bar(rubber,[s*1.112,1.312,8.09],[s*.68,1.998,8.09],.014);
++    disc(steel,x,2.648,8.01,.178,.103);
++    disc(rim,x,2.648,8.061,.153,.042);
++    disc(rubber,x,2.648,8.078,.131,.02);
++    disc(light,x,2.648,8.097,.113,.02);
++    add(new THREE.TorusGeometry(.119,.009,6,32),silver,x,2.648,8.105);
++    for(let j=-5;j<=5;j++){
++      const dx=j*.02;
++      box(rim,x+dx,2.648,8.109,.003,2*Math.sqrt(.0126-dx*dx),.002);
+     }
++    flare(parent,[x,2.648,8.15],.96);
++    disc(steel,s*1.296,.331,7.925,.095,.104);
++    disc(rim,s*1.296,.331,7.986,.079,.024);
++    disc(marker,s*1.296,.331,8.009,.057,.025);
++    for (const y of [.377,.912,1.48,2.23]) box(rim,s*.397,y,8.034,.044,.091,.046,.009);
++    for (const y of [.398,.889]) bar(steel,[s*.519,y,7.892],[s*.519,y,7.994],.021);
++    bar(silver,[s*.519,.386,7.988],[s*.519,.902,7.988],.021);
+     box(rim, s*1.09, .182, 7.896, .759, .048, .115);
+     // Split pilot, tread and inset ventilation slots.
+     box(steel, s*.93, -.132, 7.725, 1.02, .654, .37, .088);
+@@ -328,11 +334,13 @@ function cab({add, box, disc, bar, plate}, parent, {glass, route, number, light,
+     for (const y of [-.276, .043]) disc(steel, s*.56, y, 7.942, .027, .021);
+     bar(rubber, [s*.292, -.043, 7.974], [s*.385, -.405, 7.974], .062);
+   }
+-  // Central inspection hatch, anti-climber and projecting coupler.
+-  plate(rim, 0, .656, 7.9, 1.16, .705, .047);
+-  plate(cream, 0, .656, 7.906, 1.126, .673, .038);
+-  for (const [y, h] of [[.6, .32], [.83, .04]]) box(orange, 0, y, 7.916, 1.13, h, .014);
+-  box(steel, 0, .923, 7.932, .193, .039, .04);
++  add(new THREE.PlaneGeometry(.49,.092),number,.896,.319,7.91);
++  box(steel,.297,1.04,8.052,.058,.141,.073,.012);
++  box(silver,.234,1.071,8.094,.183,.029,.038,.011);
++  for(const side of [-1,1]){
++    for(const dx of [.155,.216]) disc(silver,side*dx,-.158,8.14,.022,.015);
++    for(const y of [-.238,-.075]) disc(steel,side*.205,y,8.14,.016,.012);
++  }
+   box(navy, 0, .103, 7.91, 2.88, .108, .108);
+   box(rim, 0, .155, 7.963, 2.91, .037, .082);
+   box(rubber, 0, -.174, 7.657, .842, .458, .488);
+@@ -421,6 +429,12 @@ function clipAtTunnelEnds(train, limit, sky, centers, interior) {
+       shader.fragmentShader.replace('#include <color_fragment>',`
+         #include <color_fragment>
+         vec3 coach=railPoint-bodyOrigin;
++        // Clear the three openings through the rounded shell and seal plates.
++        if(coach.z>-.34 && coach.z<-.045){
++          float x=abs(coach.x);
++          vec2 edge=vec2(min(x-.276,abs(x-.947)-.3965),abs(coach.y-1.8)-.56)+.076;
++          if(length(max(edge,0.))<.075) discard;
++        }
+         vec2 panel=vec2(coach.z+coach.x,coach.y);
+         float streak=texture2D(grime,panel*vec2(.83,.077)).r;
+         float fleck=texture2D(grime,panel*2.85).r;
+@@ -442,6 +456,10 @@ function clipAtTunnelEnds(train, limit, sky, centers, interior) {
+     clip(shader);
+     cabinLighting(shader, train, sky, centers);
+   }
++  function lightFittings(shader) {
++    lightInterior(shader);
++    coachFinish(shader);
++  }
+   train.traverse(part => {
+     // The original headlight material also lights the platform.
+     if (part.isSprite) part.material = part.material.clone();
+@@ -450,7 +468,7 @@ function clipAtTunnelEnds(train, limit, sky, centers, interior) {
+   });
+   // Includes the material shared by the moving and fixed door linings.
+   interior.traverse(part => {
+-    if (part.material) part.material.onBeforeCompile = lightInterior;
++    if (part.material) part.material.onBeforeCompile = part.material.userData.coachFinish ? lightFittings : lightInterior;
+   });
+ }
+ 
+@@ -460,7 +478,10 @@ export function makeTrain(scene, trackX, sky, limit) {
+   scene.add(train);
+   const metal = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 42, specular: 0x594c50 });
+   const paint = enamel();
++  const windshield = glazing(sky,train);
++  Object.assign(windshield,{transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true});
+   const finishes = {
++    windshield,
+     glass: glazing(sky, train),
+     route: sign('普通　アストラ', '#ffdda0', '#141421'),
+     light: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff6c7).multiplyScalar(3.7) }),
+@@ -512,9 +533,9 @@ export function makeTrain(scene, trackX, sky, limit) {
+   sidePanels(parts, 1, finishes.glass).leaf(0);
+   parts.add(new THREE.PlaneGeometry(.76, 2.4).rotateY(-quarterTurn), lining, 1.563, 1.33, 0);
+   parts.flush();
+-  const interior = makeInteriors(centers, doorOffsets, lining);
+-  train.add(interior);
+-  const doors = createDoorways(scene, train, centers, doorOffsets, template, interior);
+-  clipAtTunnelEnds(train, limit, sky, centers, interior);
++  const { interiors, rear } = makeInteriors(centers, doorOffsets, lining);
++  train.add(interiors);
++  const doors = createDoorways(scene, train, centers, doorOffsets, template, rear);
++  clipAtTunnelEnds(train, limit, sky, centers, interiors);
+   return { train, doors };
+ }

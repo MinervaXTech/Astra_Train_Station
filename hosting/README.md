@@ -1,6 +1,6 @@
 # Train website
 
-The [public homepage](https://train.sinkalan.com/) opens M08 with eight selectable milestones. [M07 Astra Bay Station](https://train.sinkalan.com/?m=7), [M06 Cinematic Coastline](https://train.sinkalan.com/?m=6) and [M05 Scenic train journey](https://train.sinkalan.com/?m=5) retain their games. The first four milestones retain their timeline URLs.
+The [public homepage](https://train.sinkalan.com/) opens M09 with nine selectable milestones. [M08 Station materials](https://train.sinkalan.com/?m=8), [M07 Astra Bay Station](https://train.sinkalan.com/?m=7), [M06 Cinematic Coastline](https://train.sinkalan.com/?m=6) and [M05 Scenic train journey](https://train.sinkalan.com/?m=5) retain their games. The first four milestones retain their timeline URLs.
 
 | Resource | Train site |
 | --- | --- |
@@ -14,6 +14,18 @@ The [public homepage](https://train.sinkalan.com/) opens M08 with eight selectab
 | Certificate | AWS Certificate Manager in `us-east-1`, requested separately |
 
 The [stack template](train-site.yaml) uses CloudFront origin access control. S3 blocks direct public access. The template does not change the main site or DNS. Leave the existing distribution for `sinkalan.com` alone.
+
+## M09 · Scene realism · 18 December 2026 MYT
+
+The [standalone game](https://train.sinkalan.com/assets/ep01-m09/game.html#bay-arrival) uses V2 tag `ep01-m09-release` at `f12f94e08e79a798b1c29a78c3806007698b418c`. That is the recorded game `ep01-m09` (`59c5c96c1c1493530f6b10f06dd736efc8711bc7`) plus one prompt change that shows the T key while the doors are open. The local record tag is `ep01-m09-record`. The usage table counts 24,401,852 development tokens over 1h 56m 51s and excludes the prompt change.
+
+Build `ep01-m09-release` with `npm run build` in V2. Supply the five live M08 HTML pages as the prior directory and an empty output directory for [the staging script](m09-release.py).
+
+```bash
+python3 hosting/m09-release.py "../Astra Train Station V2" series/m09-preview /tmp/astra-release-m08/site /tmp/astra-release-m09/site
+```
+
+The index.html SHA-256 is `86268bc2337e659302ce7201ca4f2fb539b5316988894e8a351eb6483c68f6ee`, S3 version `VhIYJxlMq.XxTSRBBNc5YlO2EYtluS5V`. To roll back to M08, restore index.html version `pfCK1di3I.O_KreB9WRtmMUTleMxskBQ` and the matching earlier versions of m01.html through m04.html, then refresh those paths.
 
 ## M08 · Station materials · 16 December 2026 MYT
 
