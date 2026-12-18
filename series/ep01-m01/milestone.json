@@ -1,0 +1,32 @@
+{
+  "title": "First playable station",
+  "commit": "962d6f72eebf20cfaeebc56adce1d6b07d0f252d",
+  "before_commit": null,
+  "before_label": "First draft",
+  "before_note": "Reconstructed from the initial build and edits. Speed 4.5, original keyboard handling and eight real-time lamps. Its Vite bundle name matches the one recorded during the first build.",
+  "after_label": "Approved build",
+  "after_note": "Speed 20, keyboard focus and tap handling, batched track pieces, static lamp glow and automatic resolution scaling. The clean build matched the original final build byte for byte.",
+  "brief": "Build a small Three.js station with a parked train, a sunset, warm lighting, WASD movement, a third-person camera and collision. Use JavaScript and local assets only.",
+  "checks": "The player confirmed smooth movement, the train stop and the right platform edge. Automated checks also covered the two ends and the camera offset. The final two-end manual test had no separate result.",
+  "account": "ChatGPT Plus (creator reported)",
+  "timezone": "Asia/Kuala_Lumpur",
+  "start": "2026-12-13T15:21:34",
+  "end": "2026-12-13T15:49:45",
+  "last_code_turn": 11,
+  "turns": [
+    "First playable draft",
+    "Review opening view",
+    "Correct missed keys and focus",
+    "Confirm movement",
+    "Correct low frame rate timing, speed 6.5",
+    "Speed 10",
+    "Speed 16",
+    "Speed 25",
+    "Speed 28",
+    "Reduce stutter and lighting load",
+    "Set final speed to 20",
+    "Confirm smooth movement",
+    "Check train collision",
+    "Check right edge and request final walk"
+  ]
+}

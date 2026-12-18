@@ -1,0 +1,213 @@
+--- a/index.html
++++ b/index.html
+@@ -7,22 +7,31 @@
+     <style>
+       body { margin: 0; background: #ffcca3; }
+       canvas { display: block; }
+-      #input {
++      #input, #sound {
+         position: fixed;
+         bottom: 16px;
+-        left: 16px;
+         padding: 7px 12px;
+         border-radius: 6px;
+         color: white;
+         background: #14152bcc;
+         font: 14px system-ui, sans-serif;
+-        pointer-events: none;
++      }
++      #input { left: 16px; pointer-events: none; }
++      #sound { right: 16px; border: 0; cursor: pointer; }
++      #sound:hover { background: #14152bf2; }
++      #sound:focus-visible { outline: 2px solid #ffe4aa; outline-offset: 2px; }
++      #sound kbd { margin-left: 4px; padding: 1px 4px; border: 1px solid #ffe4aa99; border-radius: 3px; color: #ffe4aa; font: 12px system-ui, sans-serif; }
++      @media (max-width: 380px) {
++        #sound { bottom: 54px; }
+       }
+     </style>
+   </head>
+   <body>
+     <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Escape releases the mouse."></canvas>
+     <output id="input">Click to look · WASD to walk</output>
++    <button id="sound" type="button" aria-keyshortcuts="M">
++      <span>Mute</span> <kbd aria-hidden="true">M</kbd>
++    </button>
+     <script type="module" src="/src/main.js"></script>
+   </body>
+ </html>
+--- a/src/main.js
++++ b/src/main.js
+@@ -1,4 +1,5 @@
+ import * as THREE from 'three';
++import { setupSound } from './sound.js';
+ import { createStation } from './station.js';
+ 
+ const scene = new THREE.Scene();
+@@ -59,6 +60,7 @@
+ 
+ const canvas = renderer.domElement;
+ const input = document.querySelector('#input');
++setupSound(canvas, document.querySelector('#sound'));
+ const held = new Set();
+ const tapped = new Set();
+ const controls = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D' };
+diff --git a/src/sound.js b/src/sound.js
+new file mode 100644
+index 0000000..1b21cbe
+--- /dev/null
++++ b/src/sound.js
+@@ -0,0 +1,154 @@
++// One continuous soundscape. All modulation runs on the Web Audio clock,
++// independently of frame rate, pointer lock and keyboard repeat.
++function buildMix(context) {
++  const master = context.createGain();
++  master.gain.value = 0;
++  master.connect(context.destination);
++
++  // A shared stereo noise buffer feeds independent, differently paced layers.
++  const noise = context.createBuffer(2, Math.round(6.7 * context.sampleRate), context.sampleRate);
++  const left = noise.getChannelData(0);
++  const right = noise.getChannelData(1);
++  for (let i = 0; i < left.length; i++) {
++    const middle = Math.random() - .5;
++    left[i] = middle + Math.random() - .5;
++    right[i] = middle + Math.random() - .5;
++  }
++
++  function gain(level, destination = master) {
++    const node = context.createGain();
++    node.gain.value = level;
++    node.connect(destination);
++    return node;
++  }
++
++  function tone(hz, level, destination) {
++    const oscillator = context.createOscillator();
++    oscillator.frequency.value = hz;
++    oscillator.connect(gain(level, destination));
++    oscillator.start();
++  }
++
++  function filter(input, type, hz, q) {
++    const node = context.createBiquadFilter();
++    node.type = type;
++    node.frequency.value = hz;
++    node.Q.value = q;
++    input.connect(node);
++    return node;
++  }
++
++  function bed(rate, lowCut) {
++    const source = context.createBufferSource();
++    source.buffer = noise;
++    source.loop = true;
++    source.playbackRate.value = rate;
++    source.start();
++    return filter(source, 'highpass', lowCut, -3);
++  }
++
++  // A low rolling wash and a brighter, slightly later rush of foam.
++  const sea = bed(.92, 48);
++  const swell = gain(.42);
++  filter(sea, 'lowpass', 380, -3).connect(swell);
++  tone(.136, .18, swell.gain);
++  tone(.053, .065, swell.gain);
++  const foam = gain(.082);
++  const spray = filter(sea, 'bandpass', 1120, .78);
++  filter(spray, 'lowpass', 3200, -3).connect(foam);
++  tone(.128, .053, foam.gain);
++  tone(.071, .018, foam.gain);
++  tone(.128, 360, spray.frequency);
++
++  // Slower gusts sit between the wash and the high, airy spray.
++  const wind = gain(.087);
++  const breeze = filter(bed(.72, 120), 'bandpass', 530, 1.2);
++  filter(breeze, 'lowpass', 1700, -3).connect(wind);
++  tone(.041, 150, breeze.frequency);
++  tone(.083, .032, wind.gain);
++
++  // Distant rolling steel with a faint motor harmonic, slowly approaching
++  // and receding. Keep the wheel rhythm below the breaking waves.
++  const rail = gain(.66);
++  const wheels = gain(.26, rail);
++  const rumble = bed(.83, 70);
++  filter(rumble, 'bandpass', 168, 7).connect(wheels);
++  filter(rumble, 'bandpass', 485, 21).connect(gain(.35, wheels));
++  tone(2.42, .065, wheels.gain);
++  tone(106, .0045, rail);
++  tone(212.4, .0017, rail);
++  tone(.029, .32, rail.gain);
++  return master;
++}
++
++export function setupSound(canvas, button) {
++  const preference = 'astra-v2-muted';
++  let muted = false;
++  let context, master;
++  try {
++    muted = sessionStorage.getItem(preference) === 'true';
++  } catch { /* Storage may be disabled in embedded previews. */ }
++
++  function label() {
++    button.querySelector('span').textContent = muted ? 'Unmute' : 'Mute';
++  }
++  label();
++
++  function resume() {
++    if (context && !muted && !document.hidden && context.state !== 'running') {
++      context.resume().catch(() => { /* Retry on the next user gesture. */ });
++    }
++  }
++
++  function activate() {
++    if (muted || document.hidden || button.disabled) return;
++    if (!context) {
++      try {
++        context = new AudioContext();
++        master = buildMix(context);
++        master.gain.setTargetAtTime(1, context.currentTime, .45);
++      } catch {
++        context?.close();
++        context = undefined;
++        button.disabled = true;
++        button.textContent = 'Sound unavailable';
++        return;
++      }
++    }
++    resume();
++  }
++
++  function toggle() {
++    muted = !muted;
++    label();
++    try {
++      sessionStorage.setItem(preference, String(muted));
++    } catch { /* The in-memory toggle still works. */ }
++    // Fade the existing mix so rapid toggles never click or replay the intro.
++    if (master) master.gain.setTargetAtTime(muted ? 0 : 1, context.currentTime, .02);
++    if (!muted) activate();
++  }
++
++  button.addEventListener('click', toggle);
++  canvas.addEventListener('click', activate);
++  window.addEventListener('keydown', event => {
++    if (button.disabled || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
++    if (event.code === 'KeyM' || event.key.toLowerCase() === 'm') {
++      toggle();
++    } else if (!(event.target === button && (event.key === ' ' || event.key === 'Enter'))) {
++      activate();
++    }
++  });
++
++  document.addEventListener('visibilitychange', () => {
++    if (document.hidden) context?.suspend();
++    else resume();
++  });
++  window.addEventListener('pagehide', event => {
++    if (!event.persisted) {
++      context?.close();
++      context = undefined;
++      master = undefined;
++    }
++  });
++}

@@ -1,0 +1,1373 @@
+diff --git a/index.html b/index.html
+index 120126f..237d4b4 100644
+--- a/index.html
++++ b/index.html
+@@ -7,7 +7,7 @@
+     <style>
+       body { margin: 0; background: #ffcca3; }
+       canvas { display: block; }
+-      #input, #sound, #door-hint {
++      #input, #sound, #door-hint, #seat-hint, #trip, #clear-track {
+         position: fixed;
+         bottom: 16px;
+         padding: 7px 12px;
+@@ -17,27 +17,32 @@
+         font: 14px system-ui, sans-serif;
+       }
+       #input { left: 16px; pointer-events: none; }
+-      #door-hint {
++      #door-hint, #seat-hint, #trip, #clear-track {
+         left: 50%;
+         bottom: 68px;
+         transform: translateX(-50%);
+         white-space: nowrap;
+         pointer-events: none;
+       }
++      #door-hint small { color: #ffe4aa; font-size: inherit; }
+       #sound { right: 16px; border: 0; cursor: pointer; }
+       #sound:hover { background: #14152bf2; }
+       #sound:focus-visible { outline: 2px solid #ffe4aa; outline-offset: 2px; }
+       kbd { margin-left: 4px; padding: 1px 4px; border: 1px solid #ffe4aa99; border-radius: 3px; color: #ffe4aa; font: 12px system-ui, sans-serif; }
+-      @media (max-width: 380px) {
++      @media (max-width: 510px) {
+         #sound { bottom: 54px; }
+-        #door-hint { bottom: 100px; }
++        #door-hint, #seat-hint, #trip, #clear-track { bottom: 100px; }
+       }
++      #trip { top: 16px; bottom: auto; }
+     </style>
+   </head>
+   <body>
+-    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Escape releases the mouse."></canvas>
++    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Use E at a door. Board any car when stopped. Press F by a seat to sit or stand. Press T to start a round trip from aboard or the platform. Escape releases the mouse."></canvas>
+     <output id="input">Click to look · WASD to walk</output>
+-    <output id="door-hint" hidden>Press <kbd>E</kbd> to <span>open</span></output>
++    <output id="door-hint" hidden><kbd>E</kbd> <span>Open</span><small></small></output>
++    <output id="seat-hint" hidden><kbd>F</kbd> <span>Sit by window</span></output>
++    <output id="trip" hidden></output>
++    <output id="clear-track" hidden></output>
+     <button id="sound" type="button" aria-keyshortcuts="M">
+       <span>Mute</span> <kbd aria-hidden="true">M</kbd>
+     </button>
+diff --git a/src/carriage.js b/src/carriage.js
+new file mode 100644
+index 0000000..7daeb51
+--- /dev/null
++++ b/src/carriage.js
+@@ -0,0 +1,395 @@
++import * as THREE from 'three';
++import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
++import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
++import { canvasTexture } from './materials.js';
++
++// Coach-local dimensions, shared by the lining and the walkable space.
++export const cabin = {
++  spacing: 16, aisleHalf: .81,
++  halfWidth: 1.43, halfLength: 6.46, floor: .144, doorHalf: .73,
++  bayCenter: 2.68, bayHalf: 1.73, seatPitch: .47, seatsPerBay: 7,
++};
++
++function panel(width, height, draw) {
++  const map = canvasTexture(width, height, draw);
++  map.anisotropy = 4;
++  return new THREE.MeshBasicMaterial({ map, alphaTest: .5 });
++}
++
++function rect(ctx, color, x, y, w, h, r = 0) {
++  ctx.fillStyle = color;
++  ctx.beginPath();
++  ctx.roundRect(x, y, w, h, r);
++  ctx.fill();
++}
++
++function gradient(ctx, w, h, ...colors) {
++  const fill = ctx.createLinearGradient(0, 0, w, h);
++  colors.forEach((color, i) => fill.addColorStop(i / (colors.length - 1), color));
++  return fill;
++}
++
++function cut(ctx, x, y, w, h, r) {
++  ctx.globalCompositeOperation = 'destination-out';
++  rect(ctx, '#000', x, y, w, h, r);
++  ctx.globalCompositeOperation = 'source-over';
++}
++
++// The inside face travels with each sliding leaf. The little pane looks
++// through the outward-facing metalwork to the actual station.
++export function doorLining() {
++  return panel(256, 800, ctx => {
++    rect(ctx, '#513943', 0, 0, 256, 800);
++    rect(ctx, gradient(ctx, 256, 0, '#a58776', '#efd9b3', '#d9b69a', '#f6e0c7', '#af9385'), 5, 4, 246, 790, 9);
++    rect(ctx, '#fff0d0', 34, 69, 188, 398, 34);
++    rect(ctx, '#43333a', 37, 66, 182, 397, 33);
++    cut(ctx, 48, 78, 160, 372, 25);
++    rect(ctx, '#a18777', 68, 522, 120, 34, 12);
++    rect(ctx, '#48343a', 72, 526, 112, 23, 9);
++    rect(ctx, '#fbe5c2', 72, 545, 112, 5);
++    rect(ctx, '#8c6558', 10, 754, 236, 35);
++    rect(ctx, '#e3c3a8', 11, 756, 234, 4);
++    rect(ctx, '#be482e', 38, 13, 180, 33, 4);
++    ctx.fillStyle = '#fffce5';
++    ctx.textAlign = 'center';
++    ctx.font = 'bold 21px sans-serif';
++    ctx.fillText('ドアにご注意', 128, 37);
++  });
++}
++
++function lineMap(number) {
++  return panel(1024, 120, ctx => {
++    rect(ctx, '#fff3d7', 0, 0, 1024, 120);
++    rect(ctx, '#243444', 0, 0, 135, 120);
++    rect(ctx, '#ee6533', 135, 0, 9, 120);
++    ctx.textAlign = 'center';
++    ctx.fillStyle = '#fff3d7';
++    ctx.font = 'bold 64px sans-serif';
++    ctx.fillText(String(number), 65, 68);
++    ctx.font = 'bold 20px sans-serif';
++    ctx.fillText('号車  CAR', 66, 100);
++    rect(ctx, '#c24931', 220, 75, 718, 9);
++    ['港町','夕凪','アストラ','青浜','白波'].forEach((name, i) => {
++      const x = 220 + i * 179;
++      ctx.fillStyle = i === 2 ? '#ba3524' : '#263645';
++      ctx.font = 'bold 31px sans-serif';
++      ctx.fillText(name, x, 44);
++      rect(ctx, ctx.fillStyle, x-15, 64, 30, 30, 15);
++      rect(ctx, '#fff4dc', x-8, 71, 16, 16, 8);
++    });
++  });
++}
++
++function poster() {
++  return panel(256, 384, ctx => {
++    rect(ctx, gradient(ctx, 0, 270, '#302956', '#d66868', '#ffce7c'), 0, 0, 256, 384);
++    rect(ctx, '#fff3ba', 104, 115, 103, 103, 52);
++    rect(ctx, '#2d687c', 0, 208, 256, 176);
++    for (let i = 0; i < 21; i++) {
++      const w = 76 - 2*i;
++      rect(ctx, '#ffc585', 156-w/2+Math.sin(i*2)*11, 211+i*5, w, 2);
++    }
++    ctx.fillStyle = '#302b47';
++    ctx.beginPath();
++    ctx.moveTo(0, 136);
++    ctx.lineTo(142, 250);
++    ctx.lineTo(0, 260);
++    ctx.fill();
++    ctx.fillStyle = '#fff8dd';
++    ctx.textAlign = 'center';
++    ctx.font = 'bold 41px sans-serif';
++    ctx.fillText('海へ。', 128, 73);
++    ctx.font = 'bold 22px sans-serif';
++    ctx.fillText('ASTRA   COAST', 128, 355);
++  });
++}
++
++// A faint reflection of the light strips leaves the real animated sea visible.
++function glazing() {
++  const map = canvasTexture(768, 256, ctx => {
++    rect(ctx, gradient(ctx,0,256,'#edb99d69','#f6d8bf14','#693a6529','#ef8c7359'),0,0,768,256);
++    for (const x of [20,395]) {
++      rect(ctx, '#fff9df55',x,23,340,8,4);
++      rect(ctx, '#ffebbf26',x,44,340,3);
++    }
++    ctx.transform(1,0,-.45,1,0,0);
++    for (const x of [228,620]) {
++      rect(ctx, '#ffedcd13',x,0,75,260);
++      rect(ctx, '#ffedcd18',x+84,0,14,260);
++    }
++  });
++  return new THREE.MeshBasicMaterial({ map, transparent:true, depthWrite:false });
++}
++
++// Baked diffuse shading keeps the warm cabin independent of the sunset.
++// All the untextured fittings share one draw, including the handles.
++export function makeInteriors(centers, offsets, leaf) {
++  const room = new THREE.Group();
++  const interiors = new THREE.Group();
++  const parts = [];
++  const { halfWidth: wall, halfLength: end, floor, bayCenter, bayHalf, aisleHalf } = cabin;
++  const cream = 0xffdfa8, steel = 0xcebbad, bronze = 0xa27860, rubber = 0x47343b;
++  function add(shape, color, x, y, z) {
++    const g = shape.index ? shape.toNonIndexed() : shape;
++    g.translate(x, y, z);
++    const { normal, position } = g.attributes;
++    const colors = new Float32Array(position.count * 3);
++    const tint = new THREE.Color(color);
++    for (let i = 0; i < position.count; i++) {
++      const nx = normal.getX(i), ny = normal.getY(i), nz = normal.getZ(i);
++      const height = Math.min(1, position.getY(i) / 2.5);
++      const metal = color === steel;
++      const light = .48 + .54*height + .28*ny - .15*nz + .11*nx;
++      const glint = metal ? .83*Math.pow(Math.abs(nx*.84+nz*.54), 12) : 0;
++      const shade = metal ? light*(.46+.65*Math.abs(nx)) : light;
++      colors[3*i] = tint.r*shade + glint;
++      colors[3*i+1] = tint.g*shade + glint;
++      colors[3*i+2] = tint.b*shade + glint;
++    }
++    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
++    parts.push(g);
++  }
++  function box(color, x, y, z, w, h, d, r=0) {
++    add(r ? new RoundedBoxGeometry(w,h,d,1,r) : new THREE.BoxGeometry(w,h,d), color, x,y,z);
++  }
++  function rod(x, y, z, radius, length, along=false) {
++    const g = new THREE.CylinderGeometry(radius, radius, length, 12);
++    if (along) g.rotateX(Math.PI/2);
++    add(g, steel, x,y,z);
++  }
++  function face(mat, x, y, z, w, h, yaw, parent = room) {
++    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w,h), mat);
++    mesh.position.set(x,y,z);
++    mesh.rotation.y = yaw;
++    parent.add(mesh);
++    return mesh;
++  }
++
++  const vinyl = panel(384, 1536, ctx => {
++    rect(ctx, gradient(ctx, 384, 0, '#412d31','#997668','#d3a482','#997668','#412d31'), 0,0,384,1536);
++    for (let i=0; i<1536; i++) {
++      const z = (i/1536-.5)*end*2;
++      const shade = THREE.MathUtils.smoothstep(bayHalf-Math.abs(Math.abs(z)-bayCenter), -.5, .2);
++      ctx.fillStyle = 'rgba(49,21,37,' + shade*.34 + ')';
++      ctx.fillRect(0,i,384,1);
++      ctx.fillStyle = '#ffedbe22';
++      for (let n=0; n<19; n++) ctx.fillRect((i*157+n*31+i*n*7)%384,i,1,1);
++    }
++    for (const x of [79,305]) {
++      for (const z of [-bayCenter,bayCenter]) {
++        const y = (z/(end*2)+.5)*1536;
++        const ao = ctx.createRadialGradient(x,y,0,x,y,85);
++        ao.addColorStop(0,'#33151dc9');
++        ao.addColorStop(1,'#33151d00');
++        ctx.save();
++        ctx.translate(x,y);
++        ctx.scale(1,3.4);
++        ctx.translate(-x,-y);
++        rect(ctx,ao,x-86,y-86,172,172);
++        ctx.restore();
++      }
++    }
++    for (const x of [110,274]) rect(ctx, '#e5c2a174', x,0,2,1536);
++  });
++  face(vinyl,0,floor,0,wall*2,end*2,0).rotation.x = -Math.PI/2;
++  box(cream,0,2.705,0,2.94,.09,13);
++  const ad = poster(), glass = glazing();
++  const priorityLabel = panel(512,112,ctx => {
++    rect(ctx, '#fff8d8',0,0,512,112,12);
++    rect(ctx, '#19617b',5,5,502,102,8);
++    ctx.textAlign = 'center';
++    ctx.fillStyle = '#ffffff';
++    ctx.font = 'bold 50px sans-serif';
++    ctx.fillText('優先席',256,56);
++    ctx.font = 'bold 30px sans-serif';
++    ctx.fillText('PRIORITY SEATS',256,93);
++  });
++  const shade = panel(384,480,ctx => {
++    rect(ctx,gradient(ctx,0,480,'#292637','#785772','#de8678','#936876','#31273c'),0,0,384,480);
++    for (const x of [16,206]) rect(ctx,'#ffe2ac88',x,53,162,14,6);
++    rect(ctx,'#3e2d44',0,305,384,14);
++    rect(ctx,'#3e2d44',182,0,20,308);
++  });
++  const display = panel(512,104,ctx => {
++    rect(ctx, '#251e26', 0,0,512,104);
++    ctx.fillStyle = '#ffb55c';
++    ctx.font = 'bold 56px sans-serif';
++    ctx.fillText('アストラ', 20,72);
++    ctx.font = 'bold 44px sans-serif';
++    ctx.fillText('ASTRA', 316,70);
++  });
++  for (const s of [-1,1]) {
++    const yaw = -s*Math.PI/2;
++    const side = s*wall;
++    box(cream,side,2.52,0,.06,.34,end*2);
++    for (const z of offsets) {
++      box(rubber,side,2.545,z,.085,.23,1.77);
++      for (const edge of [-1,1]) {
++        box(bronze,side,1.26,z+edge*.77,.16,2.27,.08);
++        box(steel,side-s*.09,1.26,z+edge*.77,.024,2.28,.05);
++        if (s < 0) face(leaf,-1.49,1.33,z+edge*.38,.76,2.4,yaw);
++      }
++      box(steel,s*1.45,.14,z,.42,.014,1.46);
++      box(0xffb327,s*1.27,.15,z,.105,.012,1.46);
++      for (let k=0;k<3;k++) box(bronze,s*(1.44+k*.06),.149,z,.014,.01,1.46);
++    }
++    for (const sign of [-1,1]) {
++      box(cream,side,1.26,sign*6.31,.11,2.3,.31);
++      const z = sign*bayCenter;
++      // Open window bays, bounded by rubber seals and a sliding upper sash.
++      box(cream,side, .66,z,.08,1.04,3.8);
++      box(cream,side,2.36,z,.08,.13,3.8);
++      for (const edge of [-1,1]) {
++        box(cream,side,1.735,z+edge*1.8,.08,1.2,.19);
++        box(rubber,side,1.735,z+edge*1.695,.09,1.2,.045);
++        box(rubber,side,1.735+edge*.564,z,.09,.055,3.43);
++      }
++      box(steel,side,1.74,z,.11,1.16,.065);
++      box(steel,side,2.04,z,.11,.042,3.41);
++      box(steel,side-s*.04,1.17,z,.16,.055,3.45);
++      const priority = sign < 0 && s < 0;
++      face(glass,side,1.735,z,3.4,1.13,yaw);
++      if (priority) face(priorityLabel,side+.056,1.88,z+.86,.84,.18,yaw);
++      const fabric = priority ? 0x38869b : 0xb23551;
++      box(rubber,s*1.18,.35,z,.53,.42,3.35);
++      box(steel,s*1.11,.51,z,.61,.075,3.45,.025);
++      for (let i=0; i<cabin.seatsPerBay; i++) {
++        const seat = z+(i-(cabin.seatsPerBay-1)/2)*cabin.seatPitch;
++        box(fabric,s*1.118,.616,seat,.592,.171,.468,.064);
++        const back = new RoundedBoxGeometry(.158,.525,.467,2,.062);
++        back.rotateZ(-s*.125);
++        add(back,fabric,s*1.285,.904,seat);
++        // Woven accent bands on each seat back and piping along the front.
++        const trim = priority ? 0x72bfc6 : 0xd15c6e;
++        for (const y of [1.014,1.046]) {
++          box(trim,s*(1.204+(y-.904)*.125),y,seat,.009,.013,.37);
++        }
++        box(trim,s*.821,.614,seat,.006,.008,.36);
++      }
++      for (const edge of [-1,1]) {
++        const tip = z+edge*(bayHalf-.035);
++        box(cream,s*1.123,.766,tip,.55,.56,.062,.03);
++        rod(s*(aisleHalf+.035),1.4,tip,.031,2.512);
++        rod(s*.845,.168,tip,.072,.045);
++        box(steel,s*1.09,1.07,tip,.51,.041,.058,.02);
++        box(steel,s*1.035,2.255,tip,.668,.042,.055);
++      }
++      // Luggage racks and straps suspended from a continuous rail.
++      for (let i=0;i<6;i++) rod(s*(.884+i*.08),2.26,z,.013,3.4,true);
++      rod(s*.714,2.255,z,.024,3.48,true);
++      for (let i=-3;i<=3;i++) {
++        const at = z+i*.473;
++        box(rubber,s*.714,2.24,at,.068,.081,.058,.02);
++        box(0xffe7c3,s*.714,2.126,at,.016,.22,.047);
++        add(new THREE.TorusGeometry(.082,.015,7,24),priority ? 0xff8428 : 0xfffce1,s*.714,1.953,at);
++      }
++    }
++    // Recessed diffusers, lit independently of the outdoor shadows.
++    for (let i=-2;i<=2;i++) {
++      box(bronze,s*.563,2.642,i*2.54,.314,.052,2.43);
++      box(0xffc165,s*.563,2.61,i*2.54,.292,.035,2.4);
++      box(0xffffff,s*.563,2.582,i*2.54,.24,.042,2.355,.02);
++    }
++  }
++  for (let i=-3;i<=3;i++) {
++    box(steel,0,2.65,i*1.86,.51,.035,1.034);
++    for (let j=-7;j<=7;j++) box(bronze,0,2.628,i*1.86+j*.058,.444,.013,.019);
++  }
++  // Reuse the furnished room and its textures across the whole train.
++  const finish = new THREE.MeshBasicMaterial({ vertexColors: true });
++  function flush(parent) {
++    parent.add(new THREE.Mesh(mergeGeometries(parts), finish));
++    parts.length = 0;
++  }
++  flush(room);
++  centers.forEach((center, i) => {
++    const coach = room.clone();
++    coach.position.z = center;
++    const map = lineMap(i+1);
++    for (const side of [-1,1]) {
++      for (const z of offsets) {
++        face(map,side*(wall-.045),2.545,z,1.72,.2,-side*Math.PI/2,coach);
++      }
++    }
++    interiors.add(coach);
++  });
++
++  for (const s of [-1,1]) {
++    const cap = new THREE.Group();
++    cap.position.z = s > 0 ? centers[0] : centers.at(-1);
++    // Only the two outer ends have closed partitions.
++    box(cream,0,1.4,s*(end+.035),2.91,2.54,.07);
++    box(bronze,0,1.27,s*(end-.01),1.02,2.29,.035,.015);
++    box(steel,0,1.26,s*(end-.04),.94,2.24,.04);
++    box(rubber,0,1.64,s*(end-.067),.73,1,.035,.016);
++    face(shade,0,1.64,s*(end-.09),.66,.93,s>0 ? Math.PI : 0, cap);
++    box(bronze,.33,.95,s*(end-.1),.07,.26,.035);
++    box(rubber,0,2.5,s*(end-.02),1.4,.275,.05);
++    face(display,0,2.5,s*(end-.05),1.29,.24,s>0 ? Math.PI : 0, cap);
++    for (const x of [-.94,.94]) {
++      box(bronze,x,1.65,s*(end-.02),.59,.87,.045);
++      face(ad,x,1.65,s*(end-.05),.54,.82,s>0 ? Math.PI : 0, cap);
++    }
++
++    flush(cap);
++    interiors.add(cap);
++  }
++
++  // Each gangway spans both end partitions and the flexible coupling.
++  // The upper surface of the bridge is flush with the vinyl in both cars.
++  const bridge = new THREE.Group();
++  const length = cabin.spacing - 2*end;
++  const half = length/2;
++  box(0x786259,0,floor-.016,0,2.06,.032,length);
++  box(0x514650,0,2.342,0,2.04,.08,length);
++  box(0xffefd0,0,2.294,0,.38,.022,length-.12);
++  for (const s of [-1,1]) {
++    const z = s*half;
++    // Lintel, enamelled jambs, threshold and yellow edge.
++    box(cream,0,2.49,z,2.91,.37,.11);
++    box(rubber,0,2.502,z+s*.064,1.35,.26,.038);
++    box(0xffbe48,0,floor+.003,z-s*.065,1.85,.006,.06);
++    box(steel,0,floor+.004,z-s*.018,1.86,.008,.032);
++    for (const side of [-1,1]) {
++      box(cream,side*1.195,1.22,z,.53,2.18,.11);
++      box(steel,side*.935,1.23,z,.06,2.2,.16);
++      box(0xd04e29,side*1.006,1.23,z+s*.06,.05,2.16,.016);
++      box(bronze,side*1.225,1.58,z+s*.07,.37,.55,.028);
++      face(ad,side*1.225,1.58,z+s*.09,.338,.515,s<0 ? Math.PI : 0,bridge);
++    }
++    box(0x574958,s*.981,1.22,0,.09,2.22,length);
++    rod(s*(aisleHalf+.023),1.08,0,.023,length-.09,true);
++    for (const at of [-1.38,0,1.38]) box(steel,s*.89,1.08,at,.13,.043,.04);
++    for (const y of [.17,2.237]) box(steel,s*.905,y,0,.066,.07,length);
++    for (let i=-8;i<=8;i++) {
++      const at = i*.158;
++      box(0x84747a,s*.934,1.22,at,.055,2.1,.062,.017);
++      box(0xb5a091,s*.694,2.292,at,.47,.031,.053);
++    }
++  }
++  for (let i=-12;i<=12;i++) {
++    box(i%3 ? 0x9a8980 : 0xc1aea0,0,floor+.002,i*.11,1.82,.004,.019);
++  }
++  flush(bridge);
++  for (let i=1;i<centers.length;i++) {
++    const link = bridge.clone();
++    link.position.z = (centers[i-1]+centers[i])/2;
++    // Looking down -Z leads to the next car. The reverse face leads back.
++    for (const s of [-1,1]) {
++      const number = s > 0 ? i+1 : i;
++      const sign = panel(512,96,ctx => {
++        rect(ctx,'#202835',0,0,512,96);
++        rect(ctx,'#e16937',0,0,102,96);
++        ctx.fillStyle = '#fffae6';
++        ctx.textAlign = 'center';
++        ctx.font = 'bold 74px sans-serif';
++        ctx.fillText(String(number),51,75);
++        ctx.font = 'bold 44px sans-serif';
++        ctx.fillText('号車   CAR  '+number,303,64);
++      });
++      face(sign,0,2.5,s*(half+.086),1.3,.236,s<0 ? Math.PI : 0,link);
++    }
++    interiors.add(link);
++  }
++  return interiors;
++}
+diff --git a/src/coast.js b/src/coast.js
+index ac57e12..3e1a0cb 100644
+--- a/src/coast.js
++++ b/src/coast.js
+@@ -229,19 +229,21 @@ export function createCoast(scene) {
+   const skyline = new Uint8Array(384);
+   coastalPlants(scene, randomSource(248));
+   const random = randomSource(107);
+-  headland(scene, -.94, .017, 131, 14, 0xad7990, random);
+-  headland(scene, .37, .84, 193, 15, 0xb77991, random,
++  const headlands = new THREE.Group();
++  scene.add(headlands);
++  headland(headlands, -.94, .017, 131, 14, 0xad7990, random);
++  headland(headlands, .37, .84, 193, 15, 0xb77991, random,
+     [0,.07,.16,.39,.35,.5,.66,.85,.97,.96,.72,.51,.39,.21,.13,.05,0], skyline);
+-  headland(scene, 1.16, 1.79, 193, 22, 0x966d90, random,
++  headland(headlands, 1.16, 1.79, 193, 22, 0x966d90, random,
+     [0,.19,.24,.36,.63,.71,.63,.8,.98,.91,.78,.52,.46,.52,.58,.32,.16,.14,.05,0], skyline);
+-  headland(scene, 2.3, 6.19, 92, 17, 0x806888, random);
++  headland(headlands, 2.3, 6.19, 92, 17, 0x806888, random);
+ 
+   // Overlapping ridges at different distances leave stretches of open horizon.
+-  headland(scene, .58, .96, 128, 6, 0x785c81, random,
++  headland(headlands, .58, .96, 128, 6, 0x785c81, random,
+     [0,.1,.19,.24,.57,.91,1,.91,.54,.49,.28,.37,.2,.06,0], skyline);
+-  headland(scene, 1.36, 1.86, 128, 9, 0x5b507a, random,
++  headland(headlands, 1.36, 1.86, 128, 9, 0x5b507a, random,
+     [0,.13,.24,.44,.47,.64,.87,.93,.74,.83,.7,.4,.28,.31,.22,.12,.05,0], skyline);
+-  headland(scene, 2.03, 2.23, 128, 5, 0x796087, random,
++  headland(headlands, 2.03, 2.23, 128, 5, 0x796087, random,
+     [0,.11,.22,.35,.74,1,.78,.47,.43,.23,.14,0], skyline);
+ 
+   const sky = atmosphere(scene, sun, rockMap, linearMap(skyline,skyline.length,1));
+@@ -261,7 +263,7 @@ export function createCoast(scene) {
+   shadow.normalBias = .015;
+   shadow.radius = 2;
+   scene.add(sunset, sunset.target);
+-  return sky;
++  return { ...sky, headlands };
+ }
+ 
+ // Low planting outside the railing, plus the shrubs along the track retaining wall.
+diff --git a/src/doors.js b/src/doors.js
+index 32b62c7..00101e1 100644
+--- a/src/doors.js
++++ b/src/doors.js
+@@ -1,101 +1,9 @@
+ import * as THREE from 'three';
+-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+ import { canvasTexture } from './materials.js';
+ 
+-// A shallow, enclosed vestibule gives parallax when looking in from the side.
+-// Bake the warm light into the surfaces so open doors need no live lights.
+-function vestibule() {
+-  const room = new THREE.Group();
+-  const wall = canvasTexture(1024, 640, ctx => {
+-    function rect(x, y, w, h, color, radius=0) {
+-      ctx.fillStyle = color;
+-      ctx.beginPath();
+-      ctx.roundRect(x, y, w, h, radius);
+-      ctx.fill();
+-    }
+-    function gradient(y, height, ...colors) {
+-      const fill = ctx.createLinearGradient(0, y, 0, y+height);
+-      colors.forEach((color, i) => fill.addColorStop(i/(colors.length-1), color));
+-      return fill;
+-    }
+-    rect(0, 0, 1024, 640, gradient(0, 640, '#fff2ab', '#f7bf75', '#b56c48'));
+-    for (const x of [38, 761]) {
+-      rect(x, 109, 225, 275, '#945333', 18);
+-      rect(x+6, 115, 213, 263, '#412d38', 14);
+-      rect(x+14, 123, 197, 247, gradient(123, 247, '#51426b', '#e47e67', '#ffba73', '#874665'), 9);
+-      rect(x+14, 193, 197, 8, '#673940');
+-    }
+-    rect(0, 606, 1024, 34, '#613d37');
+-    rect(309, 57, 406, 583, '#603b34', 16);
+-    const panel = gradient(62, 578, '#ffdda2', '#f3b879', '#c88255');
+-    const dusk = gradient(130, 250, '#524265', '#ee8470', '#ffbe75', '#925879');
+-    for (const x of [318, 516]) {
+-      rect(x, 65, 190, 566, panel, 10);
+-      rect(x+19, 119, 152, 277, '#804b36', 25);
+-      rect(x+24, 124, 142, 267, '#3b3041', 22);
+-      rect(x+33, 134, 124, 247, dusk, 16);
+-      rect(x+33, 145, 124, 6, '#ffdfa384');
+-      rect(x+33, 318, 124, 3, '#592f4155');
+-      rect(x+18, 411, 154, 5, '#f9d398');
+-    }
+-    rect(0, 0, 1024, 28, '#fffacc');
+-    rect(0, 40, 1024, 4, '#bf7140');
+-  });
+-  const back = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.48), new THREE.MeshBasicMaterial({ map: wall }));
+-  back.rotation.y = Math.PI / 2;
+-  back.position.set(-1.37, 1.38, 0);
+-  room.add(back);
+-
+-  const parts = [];
+-  function add(geometry, x, y, z, bottom, top=bottom) {
+-    geometry.translate(x, y, z);
+-    const position = geometry.attributes.position;
+-    const colors = [];
+-    const low = new THREE.Color(bottom), high = new THREE.Color(top);
+-    for (let i = 0; i < position.count; i++) {
+-      const color = position.getY(i) > y ? high : low;
+-      colors.push(color.r, color.g, color.b);
+-    }
+-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+-    parts.push(geometry);
+-  }
+-  const box = (x, y, z, w, h, d, ...colors) => add(new THREE.BoxGeometry(w,h,d), x,y,z, ...colors);
+-  // Falloff along the floor keeps the light inside the doorway.
+-  const floor = new THREE.PlaneGeometry(2.92, 4, 16, 24).rotateX(-Math.PI/2);
+-  const colors = [];
+-  const point = floor.attributes.position;
+-  const near = new THREE.Color(0xffbc66), shade = new THREE.Color(0x76413a);
+-  for (let i = 0; i < point.count; i++) {
+-    const x = point.getX(i), z = point.getZ(i);
+-    const light = Math.exp(-.9*z*z) * (.65 + .25*x) * Math.min(1, (x+1.46)*3);
+-    colors.push(...shade.clone().lerp(near, light).toArray());
+-  }
+-  floor.translate(0, .144, 0);
+-  floor.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+-  parts.push(floor);
+-  box(0, 2.64, 0, 2.94, .06, 4, 0xffd08b);
+-  box(1.37, .148, 0, .13, .01, 1.52, 0xffce61);
+-  box(1.49, .146, 0, .09, .006, 1.52, 0xffebac);
+-  for (const sign of [-1, 1]) {
+-    box(0, 1.37, sign*2, 2.94, 2.5, .04, 0x754137, 0xf2ac62);
+-    box(0, .216, sign*1.97, 2.9, .15, .04, 0x643934);
+-    box(0, 2.49, sign*1.95, 2.9, .1, .08, 0xdb8343);
+-    box(1.4, 1.34, sign*1.36, .08, 2.44, 1.24, 0x814132, 0xffca74);
+-    box(0, 2.585, sign*.62, 2.54, .044, .185, 0xfffddb);
+-    add(new THREE.CylinderGeometry(.025, .025, 2.48, 10), .67, 1.38, sign*.84, 0xa46545, 0xfff2bc);
+-    for (const y of [.17, 2.57]) {
+-      add(new THREE.CylinderGeometry(.058, .058, .06, 12), .67, y, sign*.84, 0x764037, 0xe09a60);
+-    }
+-    for (const x of [-.95, -.36, .23]) {
+-      box(x, 2.395, sign*.66, .026, .34, .035, 0xcd813f);
+-      add(new THREE.TorusGeometry(.076,.014,6,20).rotateY(Math.PI/2), x,2.16,sign*.66, 0xfff5bf);
+-    }
+-  }
+-  room.add(new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ vertexColors: true })));
+-  return room;
+-}
+-
+-export function createDoorways(scene, train, centers, template) {
++export function createDoorways(scene, train, carCenters, offsets, template, interior) {
++  const centers = carCenters.flatMap((center, i) =>
++    offsets.map(offset => ({ z: center+offset, car: i+1 })));
+   // Share the same metalwork and glass for all nine platform door pairs.
+   const batches = template.children.map(({ geometry, material, renderOrder }) => {
+     const mesh = new THREE.InstancedMesh(geometry, material, centers.length*2);
+@@ -104,7 +12,6 @@ export function createDoorways(scene, train, centers, template) {
+     return mesh;
+   });
+   const matrix = new THREE.Matrix4();
+-  const room = vestibule();
+   const spill = canvasTexture(128, 128, ctx => {
+     const gradient = ctx.createRadialGradient(64, 0, 0, 64, 0, 64);
+     gradient.addColorStop(0, '#ffb83aac');
+@@ -114,10 +21,7 @@ export function createDoorways(scene, train, centers, template) {
+   });
+ 
+   const lightPlane = new THREE.PlaneGeometry(2.8, 3.4);
+-  const doors = centers.map((z, index) => {
+-    const inside = room.clone();
+-    inside.position.z = z;
+-    train.add(inside);
++  const doors = centers.map(({ z, car }, index) => {
+     // The spill sits on the platform, outside the train's collision bounds.
+     const glow = new THREE.Mesh(lightPlane, new THREE.MeshBasicMaterial({
+       map: spill, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+@@ -135,29 +39,29 @@ export function createDoorways(scene, train, centers, template) {
+           batch.instanceMatrix.needsUpdate = true;
+         }
+       }
+-      glow.visible = inside.visible = progress > 0;
++      glow.visible = progress > 0;
+       glow.material.opacity = amount;
+     }
+     place(0);
+-    // Draw one hidden interior and its zero-opacity spill at startup so the
+-    // first E press doesn't have to upload textures or compile the materials.
+-    if (index === 0) {
+-      glow.visible = inside.visible = true;
+-      glow.onAfterRender = () => {
+-        glow.visible = inside.visible = glow.material.opacity > 0;
+-        delete glow.onAfterRender;
+-      };
+-    }
+-    return { z: train.position.z+z, open: false, progress: 0, place };
++    return { z, car, open: false, progress: 0, place };
+   });
+ 
++  interior.visible = false;
+   return {
++    carCenters,
++    entrances: doors,
++    closeAll() {
++      for (const door of doors) door.open = false;
++    },
++    get closed() {
++      return doors.every(door => !door.open && door.progress === 0);
++    },
+     update(position, seconds) {
+       const dx = position.x - (train.position.x+1.6);
+       let nearby;
+       for (const door of doors) {
+-        const dz = position.z - door.z;
+-        if (dx > 0 && Math.abs(dz) < 1.25 && dx*dx + dz*dz < 2.65**2) nearby = door;
++        const dz = position.z - (train.position.z + door.z);
++        if (Math.abs(dz) < 1.25 && dx*dx + dz*dz < 2.65**2) nearby = door;
+         const target = door.open ? 1 : 0;
+         if (door.progress === target) continue;
+         // Reversing during travel uses the same easing curve from the current pose.
+@@ -165,6 +69,9 @@ export function createDoorways(scene, train, centers, template) {
+         door.progress = THREE.MathUtils.clamp(door.progress+step, 0, 1);
+         door.place(door.progress);
+       }
++      // Draw the shared cabin through any open entrance, or from inside
++      // even when a passenger has closed all the doors.
++      interior.visible = dx < 0 || doors.some(door => door.progress > 0);
+       return nearby;
+     },
+   };
+diff --git a/src/main.js b/src/main.js
+index d799dba..7c580ea 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -1,5 +1,6 @@
+ import * as THREE from 'three';
+ import { setupSound } from './sound.js';
++import { cabin } from './carriage.js';
+ import { createStation } from './station.js';
+ 
+ const scene = new THREE.Scene();
+@@ -13,7 +14,7 @@ const renderer = new THREE.WebGLRenderer({
+   antialias: true,
+ });
+ 
+-// The station and sunset are stationary. Render their shadows only once.
++// Cache the sunset shadows except while the train moves.
+ renderer.shadowMap.enabled = true;
+ renderer.shadowMap.type = THREE.PCFShadowMap;
+ renderer.shadowMap.autoUpdate = false;
+@@ -47,7 +48,7 @@ function tuneResolution(seconds) {
+   }
+ }
+ 
+-const { platform, train, shelter, doors } = createStation(scene);
++const { platform, train, shelter, doors, route } = createStation(scene);
+ 
+ // Leave room for the player's body on both sides of each boundary.
+ const radius = 0.4;
+@@ -57,13 +58,80 @@ const deck = new THREE.Box3().setFromObject(shelter.deck).expandByScalar(-radius
+ const obstacles = [train, ...shelter.solids].map(mesh =>
+   new THREE.Box3().setFromObject(mesh).expandByScalar(radius),
+ );
++const trainBounds = obstacles[0];
++const parkedBounds = trainBounds.clone();
++
++// Passenger coordinates stay in the train's frame from boarding to exit.
++// The platform, camera and shelter always use world coordinates.
++let passenger = null;
++const platformEdge = parkedBounds.max.x - train.position.x;
++const wallLimit = cabin.halfWidth - radius;
++const aisleLimit = cabin.aisleHalf - radius;
++const endLimit = cabin.halfLength - radius;
++const gap = cabin.doorHalf - radius;
++const centers = doors.carCenters;
++const rearStop = centers.at(-1) - endLimit;
++const frontStop = centers[0] + endLimit;
++
++// Bench edges and gangway rails have the same clearance. A player walking
++// straight beside either can pass the next opening without catching.
++const restrictions = [];
++centers.forEach((center, i) => {
++  for (const side of [-1,1]) {
++    const z = center + side*cabin.bayCenter;
++    const extent = cabin.bayHalf + radius;
++    restrictions.push({ min: z-extent, max: z+extent });
++  }
++  if (i > 0) restrictions.push({
++    min: center + endLimit, max: centers[i-1] - endLimit,
++  });
++});
++
++function carNumber() {
++  return passenger ? 1 + Math.round((centers[0]-passenger.z)/cabin.spacing) : 0;
++}
++
++function crossingDoor() {
++  return passenger !== null && passenger.x > wallLimit;
++}
++
++function passage(z) {
++  if (trainState !== 'parked') return;
++  return doors.entrances.find(door =>
++    door.open && door.progress === 1 && z >= door.z-gap && z <= door.z+gap);
++}
++
++// Leave the standing position in the aisle as the safe destination for F.
++let seat = null;
++let seatProgress = 0;
++function adjacentSeat() {
++  if (!passenger || Math.abs(passenger.x) > aisleLimit) return;
++  const relative = passenger.z - centers[carNumber()-1];
++  const bay = Math.sign(relative)*cabin.bayCenter;
++  if (!bay) return;
++  const index = Math.round((relative-bay)/cabin.seatPitch);
++  if (Math.abs(index) > (cabin.seatsPerBay-1)/2) return;
++  // Approach a bench to pick that side, or look towards it from mid-aisle.
++  const side = Math.abs(passenger.x) > .1 ? passenger.x : -Math.sin(camera.rotation.y);
++  return {
++    x: side > 0 ? 1.02 : -1.02, y: cabin.floor + 1.23,
++    z: centers[carNumber()-1] + bay + index*cabin.seatPitch,
++    seated: true,
++  };
++}
+ 
+ const canvas = renderer.domElement;
+ const input = document.querySelector('#input');
+ setupSound(canvas, document.querySelector('#sound'));
++const trip = document.querySelector('#trip');
++const seatHint = document.querySelector('#seat-hint');
++const seatAction = seatHint.querySelector('span');
+ const doorHint = document.querySelector('#door-hint');
++const doorKey = doorHint.querySelector('kbd');
+ const doorAction = doorHint.querySelector('span');
++const boardingHint = doorHint.querySelector('small');
+ let nearbyDoor;
++let trainState = 'parked';
+ const held = new Set();
+ const tapped = new Set();
+ const controls = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D' };
+@@ -82,7 +150,10 @@ function showInput() {
+   const hint = document.pointerLockElement === canvas
+     ? 'WASD to walk · Esc to release'
+     : dragOnly ? 'Drag to look · WASD to walk' : 'Click to look · WASD to walk';
+-  input.textContent = held.size ? [...held].join(' + ') : hint;
++  const walk = seat ? hint.replace('WASD to walk', 'Seated') : held.size ? [...held].join(' + ') : hint;
++  const action = passenger ? ' · Car ' + carNumber() + (trainState === 'parked' ? ' · T to ride' : '')
++    : trainState === 'parked' ? ' · T to depart' : '';
++  input.textContent = walk + action;
+ }
+ 
+ function clearInput() {
+@@ -118,8 +189,35 @@ showInput();
+ 
+ window.addEventListener('keydown', event => {
+   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
++  if (event.code === 'KeyF' || event.key.toLowerCase() === 'f') {
++    if (seat) seat.seated = !seat.seated;
++    else if (!nearbyDoor) seat = adjacentSeat();
++    if (seat) showInput();
++    return;
++  }
++  if (event.code === 'KeyT' || event.key.toLowerCase() === 't') {
++    if (trainState !== 'parked') return;
++    if (crossingDoor()) {
++      warn('Step fully inside or onto the platform');
++      return;
++    }
++    if (!passenger && !pathClear()) return;
++    warning.hidden = true;
++    doors.closeAll();
++    trainState = 'closing';
++    trip.textContent = 'Closing doors';
++    trip.hidden = false;
++    doorHint.hidden = true;
++    showInput();
++    return;
++  }
+   if (event.code === 'KeyE' || event.key.toLowerCase() === 'e') {
+-    if (nearbyDoor) nearbyDoor.open = !nearbyDoor.open;
++    if (seat || trainState !== 'parked' || !nearbyDoor) return;
++    if (crossingDoor()) {
++      warn('Step clear of the doorway to close it');
++      return;
++    }
++    nearbyDoor.open = !nearbyDoor.open;
+     return;
+   }
+   const key = movementKey(event);
+@@ -137,10 +235,66 @@ function pressed(key) {
+   return Number(held.has(key) || tapped.has(key));
+ }
+ 
+-// The shared edge is open only across the width of the shelter entrance.
++function moveInTrain(axis, distance) {
++  const p = passenger;
++  if (axis === 'x') {
++    const narrow = restrictions.some(r => p.z > r.min && p.z < r.max);
++    const limit = narrow ? aisleLimit : wallLimit;
++    const exit = passage(p.z);
++    p.x = THREE.MathUtils.clamp(p.x + distance, -limit, exit ? Infinity : limit);
++    if (p.x >= platformEdge) {
++      camera.position.copy(train.position).add(p);
++      camera.position.y = 1.54;
++      passenger = null;
++    }
++  } else if (crossingDoor()) {
++    // Neither E nor T can close an occupied doorway.
++    const door = passage(p.z);
++    p.z = THREE.MathUtils.clamp(p.z + distance, door.z-gap, door.z+gap);
++  } else {
++    let z = THREE.MathUtils.clamp(p.z + distance, rearStop, frontStop);
++    for (const section of restrictions) {
++      if (Math.abs(p.x) > aisleLimit && z > section.min && z < section.max) {
++        z = distance > 0 ? section.min : section.max;
++      }
++    }
++    p.z = z;
++  }
++}
++
++function updateSeat(seconds) {
++  if (!seat) return;
++  const step = seconds / .55;
++  seatProgress = THREE.MathUtils.clamp(seatProgress + (seat.seated ? step : -step), 0, 1);
++  if (seatProgress === 0 && !seat.seated) {
++    seat = null;
++    showInput();
++  }
++}
++
++function placePassengerCamera() {
++  const rise = THREE.MathUtils.smoothstep(platformEdge-passenger.x, 0, platformEdge-wallLimit);
++  camera.position.copy(passenger);
++  camera.position.y = 1.54 + cabin.floor*rise;
++  if (seat) {
++    const blend = THREE.MathUtils.smoothstep(seatProgress, 0, 1);
++    camera.position.lerp(seat, blend);
++  }
++  camera.position.add(train.position);
++}
++
+ // Resolve one axis at a time to slide along the train, posts and bench.
+ function moveAlong(axis, distance) {
++  if (!distance) return;
+   const position = camera.position;
++  if (!passenger && axis === 'x' && position.x + distance < parkedBounds.max.x &&
++      passage(position.z - train.position.z)) {
++    passenger = position.clone().sub(train.position);
++  }
++  if (passenger) {
++    moveInTrain(axis, distance);
++    return;
++  }
+   if (axis === 'x') {
+     const atDeck = position.z >= deck.min.z && position.z <= deck.max.z;
+     position.x = THREE.MathUtils.clamp(position.x + distance, floor.min.x,
+@@ -157,6 +311,80 @@ function moveAlong(axis, distance) {
+   }
+ }
+ 
++let warningTimer;
++const warning = document.querySelector('#clear-track');
++function warn(message) {
++  clearTimeout(warningTimer);
++  warning.textContent = message;
++  warning.hidden = false;
++  doorHint.hidden = true;
++  warningTimer = setTimeout(() => {
++    warning.hidden = true;
++    doorHint.hidden = !nearbyDoor;
++  }, 2200);
++}
++
++function pathClear() {
++  const { x, z } = camera.position;
++  const { min, max } = parkedBounds;
++  const blocked = x > min.x && x < max.x && z > min.z;
++  if (blocked) warn('Move clear, then press T again');
++  else warning.hidden = true;
++  return !blocked;
++}
++
++const startZ = train.position.z;
++const cruiseSpeed = 16;
++const rampTime = 4;
++const travelDuration = route.length / cruiseSpeed + rampTime;
++// Center the whole consist between the portals at the hidden join.
++const trainCenter = (parkedBounds.min.z + parkedBounds.max.z) / 2;
++const wrapAt = route.length / 2 - trainCenter;
++let travelTime = 0;
++
++function stopTrain() {
++  trainState = 'parked';
++  trainBounds.copy(parkedBounds);
++  trip.hidden = true;
++  showInput();
++}
++
++function updateTrain(seconds) {
++  if (trainState === 'parked') return doors.update(camera.position, seconds);
++  if (trainState === 'closing') {
++    doors.update(camera.position, seconds);
++    if (!doors.closed) return;
++    if (!passenger && !pathClear()) {
++      stopTrain();
++      return;
++    }
++    // Guard the full strip for the automatic return, including the time
++    // when the platform is empty. The parked rear already covers its far end.
++    trainBounds.max.z = floor.max.z + radius;
++    trainState = 'riding';
++    travelTime = 0;
++    trip.textContent = 'Departing · Doors locked';
++    return;
++  }
++
++  travelTime += seconds;
++  const remaining = Math.max(0, travelDuration - travelTime);
++  const ramp = t => cruiseSpeed * t*t / (2*rampTime);
++  const distance = travelTime < rampTime ? ramp(travelTime)
++    : remaining < rampTime ? route.length - ramp(remaining)
++    : cruiseSpeed * (travelTime - rampTime/2);
++  train.position.z = startZ + distance - (distance >= wrapAt ? route.length : 0);
++  renderer.shadowMap.needsUpdate = true;
++  if (passenger) placePassengerCamera();
++  const label = remaining <= rampTime ? 'Arriving' : travelTime <= rampTime ? 'Departing' : 'In transit';
++  const status = label + ' · Doors locked';
++  if (trip.textContent !== status) trip.textContent = status;
++  if (remaining < 1e-9) {
++    stopTrain();
++    return doors.update(camera.position, 0);
++  }
++}
++
+ const direction = new THREE.Vector3();
+ const speed = 10; // World units per second
+ let previousTime;
+@@ -174,27 +402,50 @@ function frame(time) {
+   // Keep short taps until the next frame, even if keyup already fired.
+   tapped.clear();
+ 
+-  if (direction.lengthSq() > 0) {
++  if (!seat && direction.lengthSq() > 0) {
+     // Rotate the movement vector by yaw only so looking up never lifts us.
+     direction.applyAxisAngle(camera.up, camera.rotation.y);
+     // Check collisions at least once per player radius, even at high speed.
+     const steps = Math.max(1, Math.ceil(speed * seconds / radius));
+-    const distance = speed * seconds / steps;
++    const previousCar = carNumber();
++    // Use a walking pace in the narrow aisle and when lining up with an open door.
+     for (let i = 0; i < steps; i++) {
++      const liningUp = nearbyDoor?.open && camera.position.x < -1;
++      const distance = (passenger || liningUp ? 3 : speed) * seconds / steps;
+       moveAlong('x', direction.x * distance);
+       moveAlong('z', direction.z * distance);
+     }
++    if (previousCar !== carNumber()) showInput();
+   }
+ 
+-  const nextDoor = doors.update(camera.position, seconds);
++  updateSeat(seconds);
++  if (passenger && trainState !== 'riding') placePassengerCamera();
++  const nextDoor = updateTrain(seconds);
++  const canSit = !nextDoor && adjacentSeat();
++  seatHint.hidden = !seat && !canSit;
++  const action = seat?.seated ? 'Stand' : 'Sit by window';
++  if (seatAction.textContent !== action) seatAction.textContent = action;
+   if (nextDoor !== nearbyDoor) {
++    if (nextDoor) warning.hidden = true;
+     nearbyDoor = nextDoor;
+     doorHint.hidden = !nearbyDoor;
+   }
+   if (nearbyDoor) {
+-    const action = nearbyDoor.open ? 'close' : 'open';
++    const crossing = crossingDoor();
++    doorKey.hidden = crossing;
++    const action = crossing ? 'Walk through' : nearbyDoor.open ? 'Close door' : 'Open door';
+     if (doorAction.textContent !== action) doorAction.textContent = action;
++    let hint = '';
++    if (!crossing) {
++      hint = ' · Car ' + nearbyDoor.car;
++      if (nearbyDoor.open && nearbyDoor.progress === 1) {
++        const z = passenger ? passenger.z : camera.position.z - train.position.z;
++        hint = passage(z) ? (passenger ? ' · Walk out' : ' · Walk in') : ' · Line up with door';
++      }
++    }
++    if (boardingHint.textContent !== hint) boardingHint.textContent = hint;
+   }
++  route.setView(!!passenger && trainState === 'riding', camera.position.z);
+   renderer.render(scene, camera);
+ }
+ 
+diff --git a/src/station.js b/src/station.js
+index db202c6..01fa7ed 100644
+--- a/src/station.js
++++ b/src/station.js
+@@ -252,9 +252,93 @@ function railings(scene) {
+   for (const z of [-29.94,29.94]) span(-3.54,z,3.54,z);
+ }
+ 
++const railLength = 108;
++
++// The two bores share the same wall pattern. Both lengths are whole
++// multiples of its pitch, so the view through every window agrees at the join.
++function makeTunnels(scene, trackX, headlands) {
++  const mouth = 40;
++  const pitch = 16;
++  const depth = 8*pitch;
++  const trackEnd = railLength/2;
++  const lining = new THREE.Group();
++  const stops = new THREE.Group();
++  scene.add(lining, stops);
++  const dark = new THREE.MeshBasicMaterial({ color: 0x151422 });
++  const map = canvasTexture(1024, 512, ctx => {
++    ctx.fillStyle = '#242231';
++    ctx.fillRect(0,0,1024,512);
++    for (let x = 0; x < 1024; x += 128) {
++      ctx.fillStyle = '#171623';
++      ctx.fillRect(x,0,9,512);
++      ctx.fillStyle = '#393443';
++      ctx.fillRect(x+9,0,3,512);
++    }
++    for (const y of [162, 343, 350, 357]) {
++      ctx.fillStyle = '#10101b';
++      ctx.fillRect(0,y,1024,6);
++      ctx.fillStyle = '#534655';
++      ctx.fillRect(0,y,1024,2);
++    }
++    const light = ctx.createRadialGradient(512,246,10,512,246,195);
++    light.addColorStop(0,'#ffbf7fb0');
++    light.addColorStop(1,'#ec895500');
++    ctx.fillStyle = light;
++    ctx.fillRect(0,0,1024,512);
++    ctx.fillStyle = '#181523';
++    ctx.fillRect(455,223,114,19);
++    ctx.fillStyle = '#ffdfa3';
++    ctx.fillRect(461,227,102,10);
++  });
++  map.wrapS = THREE.RepeatWrapping;
++  map.repeat.x = depth/pitch;
++  const wall = new THREE.MeshBasicMaterial({ map });
++  const length = trackEnd-mouth;
++  const shell = concrete(6, length);
++  for (const sign of [-1, 1]) {
++    const z = sign*(trackEnd+mouth)/2;
++    const face = sign*mouth;
++    const mid = sign*(mouth+depth/2);
++    for (const side of [-1, 1]) {
++      const x = trackX+side*2.56;
++      box(scene,[.7,7.4,length],[x,2.49,z],shell);
++      box(scene,[.86,7.4,.56],[x,2.49,face],shell,.06);
++      box(scene,[.38,1.32,.42],[trackX+side*1.81,4.93,face],shell,.04).rotation.z = side*Math.PI/4;
++      box(scene,[.12,6.1,.18],[trackX+side*2.16,1.87,face-sign*.31],steel);
++      box(scene,[.09,.87,.08],[trackX+side*2.16,1.42,face-sign*.42],bulb);
++      const panel = new THREE.Mesh(new THREE.PlaneGeometry(depth,7.4), wall);
++      panel.position.set(trackX+side*2.19,2.49,mid);
++      panel.rotation.y = -side*Math.PI/2;
++      lining.add(panel);
++    }
++    box(scene,[5.84,.64,length],[trackX,6.34,z],shell);
++    box(scene,[6.1,1.36,.62],[trackX,5.94,face],shell,.07);
++    box(scene,[6.18,.12,.75],[trackX,6.59,face],edge);
++    box(scene,[4.3,.12,.37],[trackX,5.21,face],steel);
++    box(stops,[4.48,7.4,.1],[trackX,2.49,sign*(trackEnd-.5)],dark);
++    for (const y of [-1.22,6]) box(lining,[4.4,.08,depth],[trackX,y,mid],dark);
++    box(lining,[4.4,7.4,.1],[trackX,2.49,sign*(mouth+depth)],dark);
++  }
++  // The short back walls block oblique views from the platform. A rider
++  // needs the longer lining and the whole train, including the gangways.
++  const limit = { value: trackEnd-.25 };
++  lining.visible = false;
++  return {
++    limit, length: 12*pitch,
++    setView(aboard, cameraZ) {
++      // The original horizon is a ring of meshes that intersects the bore.
++      // Hide it only while the passenger is enclosed by the tunnel walls.
++      headlands.visible = !aboard || Math.abs(cameraZ) < mouth+4;
++      stops.visible = !aboard;
++      lining.visible = aboard;
++      limit.value = aboard ? mouth+depth : trackEnd-.25;
++    },
++  };
++}
++
+ function railBed(scene, sky) {
+   const trackX = -5.05;
+-  box(scene, [7, 1.55, 108], [-7.1, -1.985, 0], concrete(7, 108));
++  box(scene, [7, 1.55, railLength], [-7.1, -1.985, 0], concrete(7, railLength));
+   const wall = concrete(106, 3.4);
+   box(scene,[.21,.09,106],[-8.43,1,0],edge);
+   box(scene, [2, 3.4, 106], [-9.45,-.7,0], wall);
+@@ -262,8 +346,8 @@ function railBed(scene, sky) {
+   box(scene,[.023,.022,106],[-8.45,-.05,0],0x594e53);
+   row(scene, [2.6, .14, .3], [trackX, -1.14, -45], 91, 1, 0x38293c);
+   for (const x of [trackX-.76,trackX+.76]) {
+-    box(scene, [.11, .18, 108], [x, -.98, 0], steel);
+-    box(scene, [.136, .026, 108], [x, -.884, 0], edge);
++    box(scene, [.11, .18, railLength], [x, -.98, 0], steel);
++    box(scene, [.136, .026, railLength], [x, -.884, 0], edge);
+   }
+   for (let z = -48; z <= 48; z+=12) {
+     box(scene, [.16, 7.3,.16], [-7.52, 2.39,z], steel);
+@@ -277,7 +361,8 @@ function railBed(scene, sky) {
+     for (let i=0; i<5; i++) box(scene,[.115,.036,.115],[trackX,4.92+.064*i,z],edge);
+   }
+   for (const y of [4.32, 5.31, 5.73]) box(scene,[.023,.023,104],[trackX,y,0],steel);
+-  return makeTrain(scene, trackX, sky);
++  const route = makeTunnels(scene, trackX, sky.headlands);
++  return { ...makeTrain(scene, trackX, sky, route.limit), route };
+ }
+ 
+ export function createStation(scene) {
+@@ -294,7 +379,7 @@ export function createStation(scene) {
+   row(scene, [.32,.014,.975], [-3.43,.005,-29.5],60,1,concrete(.32,1));
+   tactilePath(scene);
+   railings(scene);
+-  const { train, doors } = railBed(scene, sky);
++  const { train, doors, route } = railBed(scene, sky);
+   for (let z=-28; z<=12; z+=8) {
+     box(scene, [.095,4.13,.095],[3.56,.865,z],steel);
+     box(scene, [1.03,.082,.12],[3.1,2.9,z],steel);
+@@ -302,7 +387,7 @@ export function createStation(scene) {
+     flare(scene,[3,2.8,z],.83);
+   }
+   batchFittings(scene);
+-  return { platform, train, doors, shelter: makeShelter(scene) };
++  return { platform, train, doors, route, shelter: makeShelter(scene) };
+ }
+ 
+ export function createPlayer() {
+diff --git a/src/train.js b/src/train.js
+index 5667555..64a9a04 100644
+--- a/src/train.js
++++ b/src/train.js
+@@ -1,6 +1,7 @@
+ import * as THREE from 'three';
+ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
++import { cabin, makeInteriors, doorLining } from './carriage.js';
+ import { createDoorways } from './doors.js';
+ import { canvasTexture, flare } from './materials.js';
+ 
+@@ -11,9 +12,9 @@ const doorOffsets = [-5.36, 0, 5.36];
+ 
+ // Use the coast's sky function and cloud map in the reflected direction. No
+ // second scene render. The dim shapes behind the glass move with parallax.
+-function glazing({ skyColor, uniforms }, trackX) {
++function glazing({ skyColor, uniforms }, train) {
+   return new THREE.ShaderMaterial({
+-    uniforms: { ...uniforms, trackX: { value: trackX } },
++    uniforms: { ...uniforms, trainPosition: { value: train.position }, startZ: { value: train.position.z } },
+     vertexShader: `
+       varying vec3 world, outward;
+       void main() {
+@@ -28,7 +29,8 @@ function glazing({ skyColor, uniforms }, trackX) {
+     fragmentShader: `
+       varying vec3 world, outward;
+       uniform vec3 sun;
+-      uniform float trackX;
++      uniform vec3 trainPosition;
++      uniform float startZ;
+       uniform sampler2D noiseMap;
+       ${skyColor}
+       void main() {
+@@ -60,6 +62,8 @@ function glazing({ skyColor, uniforms }, trackX) {
+             reflected += vec3(.86, .68, .39)*(1.-smoothstep(.02, .105, length(arm)));
+           }
+           vec3 p = world + view * (.36 / max(.12, incidence));
++          // Interior lights and straps ride with the car, reflections stay in world space.
++          p.z -= trainPosition.z - startZ;
+           float u = abs(fract(p.z*.746)-.5);
+           float lamp = (1.-smoothstep(.015, .025, abs(p.y-2.34))) * (1.-smoothstep(.39, .41, u));
+           inside += vec3(.94, .59, .26) * (lamp + .16*exp(-abs(p.y-2.34)*9.));
+@@ -69,7 +73,7 @@ function glazing({ skyColor, uniforms }, trackX) {
+           inside += vec3(.57, .42, .29)*(1.-smoothstep(.004, .012, min(ring, stem)));
+           inside *= .65+.35*smoothstep(.009, .021, u);
+         } else {
+-          float pillar = abs(abs(world.x-trackX+view.x*.6)-1.01);
++          float pillar = abs(abs(world.x-trainPosition.x+view.x*.6)-1.01);
+           inside += vec3(.083, .093, .19)*smoothstep(1.4, 2.5, world.y);
+           inside *= .51+.49*smoothstep(.035, .056, pillar);
+           inside *= .45+.55*smoothstep(1.35, 1.39, world.y+view.y*.44);
+@@ -77,6 +81,7 @@ function glazing({ skyColor, uniforms }, trackX) {
+         vec3 color = mix(inside, reflected, .49+.4*grazing);
+         color += vec3(.5, .32, .12)*exp(-9.*distance(ray, sun));
+         gl_FragColor = vec4(color, 1.);
++        #include <fog_fragment>
+       }`,
+   });
+ }
+@@ -91,7 +96,7 @@ function enamel() {
+       ctx.fillStyle = '#' + color.toString(16);
+       ctx.fillRect(0, 512*(1-top/3.1), 1024, 512*(top-bottom)/3.1);
+     }
+-    // Cut only the platform face, inside the fixed metal jambs.
++    // The central opening also masks the connecting ends of the shell.
+     for (const z of doorOffsets) {
+       ctx.clearRect(512 + (z-.77)*64, 512*(1-2.54/3.1), 1.54*64, 2.42*512/3.1);
+     }
+@@ -175,14 +180,15 @@ function sign(text, color, background) {
+ function sidePanels({ box, plate }, side, glass) {
+   const panel = (finish, offset, y, z, w, h, r) => plate(finish, side*offset, y, z, w, h, r, side);
+   function framedWindow(z, w, y=1.76, h=1.24, base=1.605) {
+-    box(steel, side*(base-.006), y, z, .012, h-.20, w-.01);
++    // Single-sided exterior plates let a passenger see out. Omit the backing
++    // boxes in this coach so they don't obscure the view from inside.
+     panel(steel, base+.001, y, z, w, h, .135);
+     panel(silver, base+.005, y, z, w-.032, h-.032, .12);
+     panel(rubber, base+.01, y, z, w-.068, h-.068, .105);
+     panel(glass, base+.016, y, z, w-.134, h-.134, .078);
+   }
+   function leaf(center) {
+-    box(rubber, side*1.59, 1.33, center, .046, 2.40, .76);
++    panel(rubber, 1.613, 1.33, center, .76, 2.40, .02);
+     panel(silver, 1.616, 1.329, center, .726, 2.369, .037);
+     panel(0xcac3bc, 1.619, 1.326, center, .678, 2.313, .02);
+     for (const [y, h] of [[.60, .32], [.83, .04]]) {
+@@ -342,45 +348,85 @@ function roof({box, bar}, car) {
+   box(navy, 0, 4.283, -.525, 1.866, .051, .128);
+ }
+ 
+-export function makeTrain(scene, trackX, sky) {
++// Shade the train inside each portal. The shared limit moves beyond the
++// entire route for a rider so the cabin stays visible through the join.
++function clipAtTunnelEnds(train, limit) {
++  function clip(shader) {
++    shader.uniforms.trackEnd = limit;
++    shader.vertexShader = shader.vertexShader.replace('void main() {', `
++      varying float railZ;
++      void main() {
++        vec4 localPoint = vec4(position, 1.);
++        #ifdef USE_INSTANCING
++          localPoint = instanceMatrix * localPoint;
++        #endif
++        railZ = (modelMatrix * localPoint).z;`);
++    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `
++      uniform float trackEnd;
++      varying float railZ;
++      void main() {
++        float darkness = smoothstep(trackEnd - 13., trackEnd - 2., abs(railZ));
++        if (darkness >= 1.) discard;`);
++    // Apply before atmospheric fog, including on glass and lamp halos.
++    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `
++      gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.082, .078, .133), darkness);
++      #include <fog_fragment>`);
++  }
++  train.traverse(part => {
++    // The original headlight material also lights the platform.
++    if (part.isSprite) part.material = part.material.clone();
++    if (part.material) part.material.onBeforeCompile = clip;
++  });
++}
++
++export function makeTrain(scene, trackX, sky, limit) {
+   const train = new THREE.Group();
+   train.position.set(trackX, 0, 18);
+   scene.add(train);
+   const metal = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 42, specular: 0x594c50 });
+   const paint = enamel();
+   const finishes = {
+-    glass: glazing(sky, trackX),
++    glass: glazing(sky, train),
+     route: sign('普通　アストラ', '#ffdda0', '#141421'),
+     light: new THREE.MeshBasicMaterial({ color: 0xfff6c7 }),
+     marker: new THREE.MeshBasicMaterial({ color: 0xa72e2d }),
+   };
+-  const doorCenters = [];
++  const centers = [];
++  const lining = doorLining();
+   for (let car = 0; car < 3; car++) {
+     // The coupler and lamp halos end at +.08, the rear shell at -47.96.
+     // The platform step preserves the old +1.725 side stop in main.js.
+     const coach = new THREE.Group();
+-    coach.position.z = -8.07 - 16*car;
++    coach.position.z = -8.07 - cabin.spacing*car;
++    centers.push(coach.position.z);
+     train.add(coach);
+     const parts = fittings(coach, metal, paint);
+     const body = new RoundedBoxGeometry(3.2, 3.1, 15.78, 3, .26);
+     const { uv, position } = body.attributes;
+-    // The rounded box has separate triangles. Leave the cab, far side and
+-    // end caps on the uncut edge of the paint texture.
++    // Map the central doorway mask across each connected end, including
++    // the rounded lower lip. Keep the leading and trailing cab ends solid.
+     for (let i = 0; i < uv.count; i += 3) {
+       const platform = Math.min(position.getX(i), position.getX(i+1), position.getX(i+2)) > 1.32;
++      const joint = (car > 0 && Math.min(position.getZ(i), position.getZ(i+1), position.getZ(i+2)) > 7.6)
++        || (car < 2 && Math.max(position.getZ(i), position.getZ(i+1), position.getZ(i+2)) < -7.6);
+       for (let j = i; j < i+3; j++) {
+-        uv.setXY(j, platform ? .5 + position.getZ(j)/16 : 0, .5 + position.getY(j)/3.1);
++        const u = joint ? .5 + position.getX(j)/20 : platform ? .5 + position.getZ(j)/16 : 0;
++        uv.setXY(j, u, .5 + position.getY(j)/3.1);
+       }
+     }
+     parts.add(body, paint, 0, 1.55, 0);
+     if (car > 0) {
+-      parts.box(rubber, 0, 1.445, 8, 2.695, 2.86, .24);
+-      for (const z of [7.94, 8, 8.06]) parts.box(steel, 0, 1.445, z, 2.737, 2.86, .021);
++      // Hollow rubber surround with steel ribs around the passage.
++      for (const x of [-1.17,1.17]) {
++        parts.box(rubber, x, 1.445, 8, .36, 2.86, .24);
++        for (const z of [7.94,8,8.06]) parts.box(steel,x,1.445,z,.39,2.86,.021);
++      }
++      parts.box(rubber,0,2.65,8,2,.45,.24);
++      parts.box(rubber,0,.066,8,2,.10,.24);
+     }
+     const identity = ['クモハ 2103', 'サハ 2203', 'クハ 2104'][car];
+     const labels = { ...finishes, number: sign(identity, '#fff1d8', '#242334') };
+     sides(parts, car, labels);
+-    for (const z of doorOffsets) doorCenters.push(coach.position.z + z);
+     if (car === 0) cab(parts, coach, labels);
+     underframe(parts);
+     roof(parts, car);
+@@ -389,7 +435,11 @@ export function makeTrain(scene, trackX, sky) {
+   const template = new THREE.Group();
+   const parts = fittings(template, metal, paint);
+   sidePanels(parts, 1, finishes.glass).leaf(0);
++  parts.add(new THREE.PlaneGeometry(.76, 2.4).rotateY(-quarterTurn), lining, 1.563, 1.33, 0);
+   parts.flush();
+-  const doors = createDoorways(scene, train, doorCenters, template);
++  const interior = makeInteriors(centers, doorOffsets, lining);
++  train.add(interior);
++  const doors = createDoorways(scene, train, centers, doorOffsets, template, interior);
++  clipAtTunnelEnds(train, limit);
+   return { train, doors };
+ }

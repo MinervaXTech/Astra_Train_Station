@@ -1,0 +1,501 @@
+diff --git a/src/coast.js b/src/coast.js
+index f5e504a..a704ac5 100644
+--- a/src/coast.js
++++ b/src/coast.js
+@@ -135,6 +135,7 @@ function atmosphere(scene, sun) {
+     surface.renderOrder = sky ? 3 : 2;
+     scene.add(surface);
+   }
++  return { skyColor, uniforms };
+ }
+ 
+ function headland(scene, start, end, radius, height, color, random) {
+@@ -159,7 +160,7 @@ function headland(scene, start, end, radius, height, color, random) {
+ 
+ export function createCoast(scene) {
+   const sun = new THREE.Vector3(.106, .204, -1).normalize();
+-  atmosphere(scene, sun);
++  const sky = atmosphere(scene, sun);
+   coastalPlants(scene, randomSource(248));
+   shoals(scene, randomSource(402));
+   const random = randomSource(107);
+@@ -184,6 +185,7 @@ export function createCoast(scene) {
+   shadow.normalBias = .015;
+   shadow.radius = 2;
+   scene.add(sunset, sunset.target);
++  return sky;
+ }
+ 
+ // Low planting outside the railing, plus the shrubs along the track retaining wall.
+diff --git a/src/station.js b/src/station.js
+index eb4b75c..b6c2cf6 100644
+--- a/src/station.js
++++ b/src/station.js
+@@ -2,6 +2,7 @@ import * as THREE from 'three';
+ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+ 
++import { makeTrain } from './train.js';
+ import { createCoast } from './coast.js';
+ import { bulb, canvasTexture, concrete, edge, flare, paving, ridge, steel, wood } from './materials.js';
+ 
+@@ -32,68 +33,6 @@ function row(scene, size, [x, y, z], count, spacing, color) {
+   return boxes;
+ }
+ 
+-function makeTrain(scene, trackX) {
+-  const train = new THREE.Group();
+-  train.position.set(trackX, 0, 18); // Front of the train
+-  scene.add(train);
+-  // Keep the original train envelope while picking up the colours of the sunset.
+-  const glass = new THREE.MeshBasicMaterial({
+-    map: canvasTexture(256, 256, paint => {
+-      const reflection = paint.createLinearGradient(0, 0, 0, 256);
+-      reflection.addColorStop(0, '#302f48');
+-      reflection.addColorStop(.62, '#675265');
+-      reflection.addColorStop(.8, '#cc805d');
+-      reflection.addColorStop(1, '#53394a');
+-      paint.fillStyle = reflection;
+-      paint.fillRect(0, 0, 256, 256);
+-      paint.fillStyle = '#312c4199';
+-      for (const x of [24, 97, 218]) paint.fillRect(x,0,8,256);
+-      paint.fillRect(0,193,256,63);
+-      paint.fillRect(24,153,78,70);
+-      paint.fillStyle = '#ffb96f';
+-      paint.fillRect(48,41,54,4);
+-      paint.fillRect(154,41,54,4);
+-      paint.fillStyle = '#ffdab825';
+-      paint.transform(1,0,-.44,1,0,0);
+-      for (const x of [98,119,216]) paint.fillRect(x,0,14,256);
+-    }),
+-  });
+-  const blue = 0x24283c;
+-  const stripe = 0xd54b2d;
+-  for (let car = 0; car < 3; car++) {
+-    const z = -8-car*16;
+-    box(train, [2.8, 1, 15], [0, -.39, z], blue);
+-    box(train, [3.3, 3.06, 15.9], [0, 1.57, z], 0xffedcf, .28);
+-    box(train, [3.32, .32, 15.92], [0, .6, z], stripe, .1);
+-    box(train, [2.9, .2, 15.5], [0, 3.1, z], 0x657089, .1);
+-    row(train,[.09,1.35,1.64],[1.65,1.8,z-7],8,2,blue);
+-    row(train,[.05,1.16,1.45],[1.7,1.8,z-7],8,2,glass);
+-    for (let i=-7; i<=7; i+=2) {
+-      box(train,[.045,.036,1.49],[1.702,1.99,z+i],steel);
+-      box(train,[.018,2.65,.021],[1.65,1.55,z+i+.93],edge);
+-    }
+-  }
+-  box(train, [3,1.65,.22], [0,1.91,-.08], blue, .11);
+-  for (const side of [-1,1]) {
+-    box(train,[1.32,1.2,.03],[side*.72,1.87,.037],glass);
+-    box(train,[.026,.86,.022],[side*.84,1.53,.067],steel).rotation.z = .39*side;
+-    box(train,[.052,.45,.022],[side*.755,1.74,.067],steel).rotation.z = .39*side;
+-    box(train,[.58,.26,.09],[side*1.06,.59,0],steel);
+-    for (const dx of [-.126,.126]) {
+-      const x = side*1.06+dx;
+-      box(train,[.19,.168,.032],[x,.59,.056],bulb,.014);
+-      flare(train,[x,.59,.08],.84);
+-    }
+-    box(train,[.54,.49,.42],[side*1.05,-.15,-.26],steel);
+-    box(train,[.09,.56,.18],[side*.48,-.23,-.19],edge).rotation.z = side*.16;
+-  }
+-  box(train,[2.96,.068,.12],[0,.146,-.05],edge);
+-  box(train,[.72,.39,.52],[0,-.18,-.21],steel);
+-  box(train,[.42,.18,.022],[0,-.18,.061],blue);
+-  batchFittings(train);
+-  return train;
+-}
+-
+ // Pack repeated fittings together without changing their parent's local bounds.
+ function batchFittings(parent) {
+   for (const material of [steel, edge, wood, bulb]) {
+@@ -313,7 +252,7 @@ function railings(scene) {
+   for (const z of [-29.94,29.94]) span(-3.54,z,3.54,z);
+ }
+ 
+-function railBed(scene) {
++function railBed(scene, sky) {
+   const trackX = -5.05;
+   box(scene, [7, 1.55, 108], [-7.1, -1.985, 0], concrete(7, 108));
+   const wall = concrete(106, 3.4);
+@@ -338,11 +277,11 @@ function railBed(scene) {
+     for (let i=0; i<5; i++) box(scene,[.115,.036,.115],[trackX,4.92+.064*i,z],edge);
+   }
+   for (const y of [4.32, 5.31, 5.73]) box(scene,[.023,.023,104],[trackX,y,0],steel);
+-  return makeTrain(scene, trackX);
++  return makeTrain(scene, trackX, sky);
+ }
+ 
+ export function createStation(scene) {
+-  createCoast(scene);
++  const sky = createCoast(scene);
+   const platform = box(scene, [7.2,1.2,60], [0,-.6,0], concrete(7.2,60));
+   // Continue the sea wall beneath the planted edges, outside the walkable surface.
+   box(scene,[7.85,2.52,60], [.325,-1.55,0],concrete(7.85,60));
+@@ -355,7 +294,7 @@ export function createStation(scene) {
+   row(scene, [.32,.014,.975], [-3.43,.005,-29.5],60,1,concrete(.32,1));
+   tactilePath(scene);
+   railings(scene);
+-  const train = railBed(scene);
++  const train = railBed(scene, sky);
+   for (let z=-28; z<=12; z+=8) {
+     box(scene, [.095,4.13,.095],[3.56,.865,z],steel);
+     box(scene, [1.03,.082,.12],[3.1,2.9,z],steel);
+diff --git a/src/train.js b/src/train.js
+new file mode 100644
+index 0000000..1420c5e
+--- /dev/null
++++ b/src/train.js
+@@ -0,0 +1,353 @@
++import * as THREE from 'three';
++import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
++import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
++import { canvasTexture, flare } from './materials.js';
++
++const cream = 0xffedcf, orange = 0xd54b2d, navy = 0x24283c;
++const rubber = 0x191927, steel = 0x535264, rim = 0xb6afaa, silver = 0xe0d7c9;
++const quarterTurn = Math.PI / 2;
++
++// Use the coast's sky function and cloud map in the reflected direction. No
++// second scene render. The dim shapes behind the glass move with parallax.
++function glazing({ skyColor, uniforms }, trackX) {
++  return new THREE.ShaderMaterial({
++    uniforms: { ...uniforms, trackX: { value: trackX } },
++    vertexShader: `
++      varying vec3 world, outward;
++      void main() {
++        world = (modelMatrix * vec4(position, 1.)).xyz;
++        outward = mat3(modelMatrix) * normal;
++        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
++      }`,
++    fragmentShader: `
++      varying vec3 world, outward;
++      uniform vec3 sun;
++      uniform float trackX;
++      uniform sampler2D noiseMap;
++      ${skyColor}
++      void main() {
++        vec3 view = normalize(world - cameraPosition);
++        vec3 ray = reflect(view, normalize(outward));
++        float incidence = min(1., abs(dot(view, outward)));
++        float grazing = pow(1. - incidence, 3.);
++        float h = ray.y;
++        vec3 reflected = sky(ray);
++        // Tint the upper glass blue, keeping a thin, warm horizon above the sea.
++        float tint = smoothstep(1.58, 2.47, world.y);
++        reflected *= mix(vec3(1., .91, .89), vec3(.42, .6, .94), tint);
++        float shore = -.022 + .003*sin(ray.x*23.) + .004*cos(ray.z*51.);
++        vec3 water = mix(vec3(.21, .2, .36), vec3(.65, .36, .43), exp(-abs(h)*17.));
++        reflected = mix(water, reflected, smoothstep(shore-.006, shore+.003, h));
++        reflected += vec3(.35, .17, .04)*exp(-abs(h)*34.);
++        vec3 inside = vec3(.12, .115, .205);
++        if (abs(outward.x) > .9) {
++          // Project the reflection onto the existing line of platform lamps.
++          vec3 post = world + ray * ((3.56-world.x) / max(.06, ray.x));
++          float width = .055 + min(.06, fwidth(post.z)*.4);
++          if (post.z >= -28.1 && post.z < 20. && ray.x > .1) {
++            float z = min(12., floor(post.z/8.)*8.+4.);
++            float shade = smoothstep(.0, width, abs(post.z-z));
++            reflected *= mix(.47, 1., max(shade, smoothstep(2.9, 3., post.y)));
++            // The short luminous arm runs back towards the platform.
++            float t = clamp((post.z-z)*ray.z / max(.001, ray.z*ray.z), 0., 1./ray.x);
++            vec2 arm = post.yz-ray.yz*t-vec2(2.85, z);
++            reflected += vec3(.86, .68, .39)*(1.-smoothstep(.02, .105, length(arm)));
++          }
++          vec3 p = world + view * (.36 / max(.12, incidence));
++          float u = abs(fract(p.z*.746)-.5);
++          float lamp = (1.-smoothstep(.015, .025, abs(p.y-2.34))) * (1.-smoothstep(.39, .41, u));
++          inside += vec3(.94, .59, .26) * (lamp + .16*exp(-abs(p.y-2.34)*9.));
++          float strap = abs(fract(p.z*2.238)-.5)/2.238;
++          float ring = abs(length(vec2(strap, p.y-2.105))-.055);
++          float stem = max(strap-.009, abs(p.y-2.24)-.08);
++          inside += vec3(.57, .42, .29)*(1.-smoothstep(.004, .012, min(ring, stem)));
++          inside *= .65+.35*smoothstep(.009, .021, u);
++        } else {
++          float pillar = abs(abs(world.x-trackX+view.x*.6)-1.01);
++          inside += vec3(.083, .093, .19)*smoothstep(1.4, 2.5, world.y);
++          inside *= .51+.49*smoothstep(.035, .056, pillar);
++          inside *= .45+.55*smoothstep(1.35, 1.39, world.y+view.y*.44);
++        }
++        vec3 color = mix(inside, reflected, .49+.4*grazing);
++        color += vec3(.5, .32, .12)*exp(-9.*distance(ray, sun));
++        gl_FragColor = vec4(color, 1.);
++      }`,
++  });
++}
++
++// Bake the narrow pinstripe and main band around the same rounded corners
++// as the body. Map by height so neither line bulges at the ends.
++function enamel() {
++  const map = canvasTexture(4, 1024, ctx => {
++    for (const [bottom, top, color] of [
++      [0, 3.1, cream], [.44, .76, orange], [.81, .85, orange], [0, .125, steel],
++    ]) {
++      ctx.fillStyle = '#' + color.toString(16);
++      ctx.fillRect(0, 1024*(1-top/3.1), 4, 1024*(top-bottom)/3.1);
++    }
++  });
++  map.anisotropy = 4;
++  return new THREE.MeshPhongMaterial({ map, specular: 0x8a6860, shininess: 42 });
++}
++
++// Static parts share one draw per finish per car. Separate cars can still be culled.
++function fittings(parent, metal, paint) {
++  const batches = new Map();
++  function add(geometry, finish, x, y, z) {
++    if (!geometry.index) geometry = mergeVertices(geometry);
++    geometry.translate(x, y, z);
++    if (typeof finish === 'number') {
++      const color = new THREE.Color(finish);
++      const colors = new Float32Array(geometry.attributes.position.count*3);
++      for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
++      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
++      finish = metal;
++    }
++    if (!batches.has(finish)) batches.set(finish, []);
++    batches.get(finish).push(geometry);
++  }
++  function box(color, x, y, z, w, h, d, radius=0) {
++    add(radius ? new RoundedBoxGeometry(w, h, d, 1, radius) : new THREE.BoxGeometry(w, h, d), color, x, y, z);
++  }
++  function disc(color, x, y, z, radius, depth, side=false) {
++    const segments = side && radius < .2 ? 10 : 20;
++    const g = new THREE.CylinderGeometry(radius, radius, depth, segments);
++    if (side) g.rotateZ(quarterTurn);
++    else g.rotateX(quarterTurn);
++    add(g, color, x, y, z);
++  }
++  function bar(color, start, end, width, depth=width) {
++    const a = new THREE.Vector3(...start), b = new THREE.Vector3(...end);
++    const delta = b.clone().sub(a);
++    const g = new THREE.BoxGeometry(width, delta.length(), depth);
++    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()));
++    add(g, color, ...a.lerp(b, .5).toArray());
++  }
++  // Rounded plates facing the cab (+Z) or a side (+X/-X).
++  function plate(finish, x, y, z, w, h, r, side=0) {
++    const shape = new THREE.Shape();
++    const a = w/2, b = h/2;
++    shape.moveTo(-a+r, -b);
++    shape.lineTo(a-r, -b).quadraticCurveTo(a, -b, a, -b+r);
++    shape.lineTo(a, b-r).quadraticCurveTo(a, b, a-r, b);
++    shape.lineTo(-a+r, b).quadraticCurveTo(-a, b, -a, b-r);
++    shape.lineTo(-a, -b+r).quadraticCurveTo(-a, -b, -a+r, -b);
++    const g = new THREE.ShapeGeometry(shape, r < .05 ? 2 : 4);
++    g.rotateY(side*quarterTurn);
++    add(g, finish, x, y, z);
++  }
++  function flush() {
++    for (const [material, parts] of batches) {
++      // Plates are built from the shell out. Draw the outermost surfaces
++      // first so the depth test discards the layers concealed behind them.
++      const mesh = new THREE.Mesh(mergeGeometries(parts.reverse()), material);
++      if (material.isShaderMaterial) mesh.renderOrder = -1;
++      mesh.castShadow = mesh.receiveShadow = material === metal || material === paint;
++      parent.add(mesh);
++    }
++  }
++  return { add, box, disc, bar, plate, flush };
++}
++
++function sign(text, color, background) {
++  const map = canvasTexture(512, 96, ctx => {
++    ctx.fillStyle = background;
++    ctx.fillRect(0, 0, 512, 96);
++    ctx.fillStyle = color;
++    ctx.textAlign = 'center';
++    ctx.font = 'bold 68px "Noto Sans CJK JP", "Yu Gothic", sans-serif';
++    ctx.fillText(text, 256, 73, 484);
++  });
++  map.anisotropy = 4;
++  return new THREE.MeshBasicMaterial({ map });
++}
++
++function sides({add, box, plate}, car, {glass, route, number}) {
++  for (const side of [-1, 1]) {
++    const panel = (finish, offset, y, z, w, h, r) => plate(finish, side*offset, y, z, w, h, r, side);
++    function framedWindow(z, w, y=1.76, h=1.24, base=1.605) {
++      box(steel, side*(base-.006), y, z, .012, h-.20, w-.01);
++      panel(steel, base+.001, y, z, w, h, .135);
++      panel(silver, base+.005, y, z, w-.032, h-.032, .12);
++      panel(rubber, base+.01, y, z, w-.068, h-.068, .105);
++      panel(glass, base+.016, y, z, w-.134, h-.134, .078);
++    }
++    // Rain gutter, roof joint, and the lower rolled sill.
++    box(steel, side*1.597, 2.815, 0, .062, .048, 15.32);
++    box(silver, side*1.61, 2.844, 0, .064, .022, 15.31);
++    box(rim, side*1.575, .178, 0, .055, .046, 15.32);
++    for (const z of [-2.68, 2.68]) {
++      for (const offset of [-.878, .878]) {
++        framedWindow(z+offset, 1.71);
++        box(rim, side*1.626, 2.05, z+offset, .021, .042, 1.625);
++        box(steel, side*1.625, 2.019, z+offset, .016, .018, 1.62);
++      }
++      box(rim, side*1.602, 1.325, z, .01, 2.23, .013);
++      for (const y of [.308, .368]) box(silver, side*1.602, y, z, .012, .019, 3.64);
++    }
++    for (const z of [-5.36, 0, 5.36]) {
++      panel(steel, 1.606, 1.335, z, 1.64, 2.51, .098);
++      panel(rubber, 1.61, 1.335, z, 1.565, 2.445, .075);
++      for (const leaf of [-1, 1]) {
++        const center = z + leaf*.38;
++        panel(silver, 1.616, 1.329, center, .726, 2.369, .037);
++        panel(0xcac3bc, 1.619, 1.326, center, .678, 2.313, .02);
++        for (const [y, h] of [[.60, .32], [.83, .04]]) {
++          box(orange, side*1.623, y, center, .009, h, .721);
++        }
++        framedWindow(center, .56, 1.728, 1.162, 1.624);
++        box(steel, side*1.632, 1.31, z+leaf*.033, .018, 2.33, .023);
++      }
++      box(rim, side*1.614, 2.614, z, .092, .05, 1.76);
++      box(rubber, side*1.601, .087, z, .116, .08, 1.62);
++      const step = side > 0 ? .146 : .12;
++      box(silver, side*(side > 0 ? 1.652 : 1.6), .122, z, step, .028, 1.6);
++      panel(steel, 1.612, 2.698, z, .22, .073, .025);
++      panel(orange, 1.62, 2.698, z, .166, .038, .016);
++    }
++    for (const end of [-1, 1]) {
++      const z = end*6.91;
++      if ((car === 0 && end === 1) || (car === 2 && end === -1)) {
++        panel(steel, 1.604, 1.35, z, 1.025, 2.47, .068);
++        panel(cream, 1.609, 1.35, z, .991, 2.431, .056);
++        for (const [y, h] of [[.6, .32], [.83, .04]]) box(orange, side*1.614, y, z, .012, h, .99);
++        framedWindow(z, .78, 1.915, 1.09, 1.618);
++        box(steel, side*1.635, 1.18, z-end*.3, .05, .076, .105);
++        box(silver, side*1.65, 1.19, z-end*.253, .02, .033, .195);
++      } else framedWindow(z, 1.15);
++    }
++    for (const [material, z, y, w, h] of [[route, 2.68, 2.611, 1.19, .223], [number, -2.68, 1.009, .55, .103]]) {
++      panel(navy, 1.608, y, z, w+.052, h+.043, .035);
++      add(new THREE.PlaneGeometry(w, h).rotateY(side*quarterTurn), material, side*1.615, y, z);
++    }
++  }
++}
++
++function cab({add, box, disc, bar, plate}, parent, {glass, route, number, light, marker}) {
++  box(navy, 0, 1.965, 7.885, 3.01, 1.83, .24, .117);
++  plate(rubber, 0, 1.96, 8.009, 2.96, 1.76, .174);
++  add(new THREE.PlaneGeometry(1.5, .281), route, 0, 2.648, 8.016);
++  add(new THREE.PlaneGeometry(.53, .099), number, 1.071, 2.627, 8.017);
++  for (const s of [-1, 1]) {
++    const x = s*.711;
++    plate(rim, x, 1.835, 8.017, 1.374, 1.302, .108);
++    plate(navy, x, 1.835, 8.022, 1.347, 1.28, .10);
++    plate(glass, x, 1.835, 8.028, 1.284, 1.224, .084);
++    // Wiper spindle, arm and blade.
++    disc(steel, s*1.06, 1.153, 8.046, .055, .054);
++    bar(rubber, [s*1.06, 1.153, 8.058], [s*.563, 1.646, 8.058], .035, .023);
++    bar(steel, [s*.813, 1.312, 8.075], [s*.307, 2.016, 8.075], .042, .018);
++    bar(rubber, [s*.81, 1.308, 8.09], [s*.308, 2.02, 8.09], .019);
++    // Recessed lamps with a separate red marker on the outboard end.
++    box(steel, s*1.033, .63, 7.938, .746, .365, .214, .078);
++    plate(rubber, s*1.033, .63, 8.049, .701, .312, .066);
++    for (const offset of [.808, 1.049, 1.26]) {
++      const head = offset < 1.2;
++      disc(rim, s*offset, .63, 8.066, head ? .114 : .076, .032);
++      disc(head ? light : marker, s*offset, .63, 8.09, head ? .089 : .055, .02);
++      if (head) flare(parent, [s*offset, .63, 8.15], .89);
++    }
++    box(rim, s*1.09, .182, 7.896, .759, .048, .115);
++    // Split pilot, tread and inset ventilation slots.
++    box(steel, s*.93, -.132, 7.725, 1.02, .654, .37, .088);
++    box(rim, s*.93, -.113, 7.9, .915, .526, .06, .03);
++    box(navy, s*.93, -.36, 7.936, .923, .056, .038);
++    for (const y of [-.056, -.113, -.17]) plate(steel, s*.99, y, 7.935, .5, .029, .014);
++    for (const y of [-.276, .043]) disc(steel, s*.56, y, 7.942, .027, .021);
++    bar(rubber, [s*.292, -.043, 7.974], [s*.385, -.405, 7.974], .062);
++  }
++  // Central inspection hatch, anti-climber and projecting coupler.
++  plate(rim, 0, .656, 7.9, 1.16, .705, .047);
++  plate(cream, 0, .656, 7.906, 1.126, .673, .038);
++  for (const [y, h] of [[.6, .32], [.83, .04]]) box(orange, 0, y, 7.916, 1.13, h, .014);
++  box(steel, 0, .923, 7.932, .193, .039, .04);
++  box(navy, 0, .103, 7.91, 2.88, .108, .108);
++  box(rim, 0, .155, 7.963, 2.91, .037, .082);
++  box(rubber, 0, -.174, 7.657, .842, .458, .488);
++  box(steel, 0, -.157, 7.942, .534, .311, .354, .045);
++  box(rim, 0, -.157, 8.109, .498, .257, .052);
++  box(rubber, 0, -.157, 8.137, .344, .164, .021);
++  box(steel, -.118, -.157, 8.139, .098, .135, .02);
++}
++
++function underframe({box, disc}) {
++  box(navy, 0, .01, 0, 2.82, .218, 15.49);
++  box(steel, 0, -.271, 0, 1.96, .436, 2.72, .065);
++  for (const s of [-1, 1]) {
++    box(navy, 0, -.304, s*2.425, 2.25, .485, 1.825);
++    for (const z of [-5.38, 5.38]) {
++      box(steel, s*1.021, -.429, z, .183, .194, 2.381);
++      box(navy, s*1.05, -.231, z, .34, .28, .803, .075);
++      for (const y of [-.26, -.208, -.156]) box(rim, s*1.05, y, z, .352, .022, .688);
++      for (const axle of [z-.886, z+.886]) {
++        // Rail centres at ±.76. Tread radius .395 reaches the rail head at -.871.
++        if (s === 1) disc(steel, 0, -.476, axle, .087, 2.035, true);
++        disc(steel, s*.76, -.476, axle, .395, .164, true);
++        disc(navy, s*.67, -.476, axle, .419, .031, true);
++        disc(navy, s*.851, -.476, axle, .316, .03, true);
++        disc(rim, s*.902, -.476, axle, .157, .112, true);
++        disc(steel, s*1.116, -.476, axle, .155, .165, true);
++        disc(rim, s*1.209, -.476, axle, .089, .037, true);
++        box(steel, s*1.032, -.24, axle, .176, .237, .271);
++      }
++    }
++  }
++}
++
++function roof({box, bar}, car) {
++  box(steel, 0, 3.047, 0, 2.881, .281, 15.445, .14);
++  for (const z of [-3.65, 3.65]) {
++    box(navy, 0, 3.19, z, 1.975, .106, 3.54);
++    box(rim, 0, 3.32, z, 1.9, .24, 3.48, .112);
++    for (const s of [-1, 1]) {
++      for (let i = -5; i <= 5; i++) box(steel, s*.949, 3.322, z+i*.231, .014, .109, .153);
++    }
++  }
++  if (car !== 0) return;
++  // A single articulated collector under the existing contact wire.
++  for (const s of [-1, 1]) {
++    box(steel, s*.485, 3.267, 0, .131, .164, 2.05);
++    bar(navy, [s*.48, 3.349, -.94], [s*.275, 3.82, .95], .073);
++    bar(steel, [s*.275, 3.82, .95], [s*.35, 4.266, -.525], .055);
++    bar(navy, [s*.926, 4.282, -.525], [s*1.119, 4.141, -.525], .038);
++  }
++  box(navy, 0, 4.283, -.525, 1.866, .051, .128);
++}
++
++export function makeTrain(scene, trackX, sky) {
++  const train = new THREE.Group();
++  train.position.set(trackX, 0, 18);
++  scene.add(train);
++  const metal = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 42, specular: 0x594c50 });
++  const paint = enamel();
++  const finishes = {
++    glass: glazing(sky, trackX),
++    route: sign('普通　アストラ', '#ffdda0', '#141421'),
++    light: new THREE.MeshBasicMaterial({ color: 0xfff6c7 }),
++    marker: new THREE.MeshBasicMaterial({ color: 0xa72e2d }),
++  };
++  for (let car = 0; car < 3; car++) {
++    // The coupler and lamp halos end at +.08, the rear shell at -47.96.
++    // The platform step preserves the old +1.725 side stop in main.js.
++    const coach = new THREE.Group();
++    coach.position.z = -8.07 - 16*car;
++    train.add(coach);
++    const parts = fittings(coach, metal, paint);
++    const body = new RoundedBoxGeometry(3.2, 3.1, 15.78, 3, .26);
++    const { uv, position } = body.attributes;
++    for (let i = 0; i < uv.count; i++) uv.setXY(i, .5, .5+position.getY(i)/3.1);
++    parts.add(body, paint, 0, 1.55, 0);
++    if (car > 0) {
++      parts.box(rubber, 0, 1.445, 8, 2.695, 2.86, .24);
++      for (const z of [7.94, 8, 8.06]) parts.box(steel, 0, 1.445, z, 2.737, 2.86, .021);
++    }
++    const identity = ['クモハ 2103', 'サハ 2203', 'クハ 2104'][car];
++    const labels = { ...finishes, number: sign(identity, '#fff1d8', '#242334') };
++    sides(parts, car, labels);
++    if (car === 0) cab(parts, coach, labels);
++    underframe(parts);
++    roof(parts, car);
++    parts.flush();
++  }
++  return train;
++}

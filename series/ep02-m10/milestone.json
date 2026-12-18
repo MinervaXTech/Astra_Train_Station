@@ -1,0 +1,23 @@
+{
+  "title": "Version 2 · Seaside loop and window seats",
+  "commit": "2adc54e2952a2abd5ad85a2b230ecec9f3c78222",
+  "before_commit": "962d6f72eebf20cfaeebc56adce1d6b07d0f252d",
+  "before_label": "Version 1",
+  "before_note": "The last approved tag ep01-m01 uses a third-person camera and a stationary train. Click in the game and walk with WASD.",
+  "after_label": "Version 2",
+  "after_note": "Use E to board, WASD to cross the gangways and F at a bench to sit or stand. Press T for a forward circuit. Use E after the train stops to open the door.",
+  "brief": "Continue the three-car preview with an automatic forward return, a hidden turnaround and window seats. Keep the existing station and sound. Usage covers the loop and seating work only. Earlier V2 work is part of the source comparison.",
+  "checks": "The player confirmed the local ride worked. The final change to hide a distant hillside inside the tunnel was checked separately in Chrome. Automated tests covered all 84 seats, nine entrances, two gangways, a seated ride, a moving walk, door locks, exit and return. The same platform walk was run on both versions.",
+  "account": "Account label unavailable",
+  "timezone": "Asia/Kuala_Lumpur",
+  "start": "2026-12-15T11:15:06",
+  "end": "2026-12-15T12:54:51",
+  "last_code_turn": 1,
+  "turns": [
+    "Build and test the forward circuit, seating and tunnel sightlines",
+    "Offline continuation and review of automated checks"
+  ],
+  "code_turn_end_myt": "2026-12-15T12:49:07.339+08:00",
+  "final_patch_applied_myt": "2026-12-15T12:57:30+08:00",
+  "scope": "The working base was V2 commit 574157e94b65f0995c775ea88024288c751abad2 plus the M09 preview. The final tunnel visibility patch was written and tested in turn 1 and applied unchanged after player confirmation. The second row is a follow-up. Later application and record packaging are excluded. The local usage exporter ran from the Version 1 workspace."
+}

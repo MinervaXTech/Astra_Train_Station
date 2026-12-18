@@ -1,0 +1,159 @@
+diff --git a/index.html b/index.html
+index e97ec0a..1ec6b08 100644
+--- a/index.html
++++ b/index.html
+@@ -35,7 +35,7 @@
+     </style>
+   </head>
+   <body>
+-    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Press T to depart. Escape releases the mouse."></canvas>
++    <canvas id="game" tabindex="0" aria-label="Astra Train Station. Click to look around. Use WASD to walk. Press T to depart or call the train back. Escape releases the mouse."></canvas>
+     <output id="input">Click to look · WASD to walk</output>
+     <output id="door-hint" hidden>Press <kbd>E</kbd> to <span>open</span></output>
+     <output id="clear-track" hidden>Move clear, then press <kbd>T</kbd> again</output>
+diff --git a/src/main.js b/src/main.js
+index aee1c84..6f479a8 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -58,6 +58,7 @@ const obstacles = [train, ...shelter.solids].map(mesh =>
+   new THREE.Box3().setFromObject(mesh).expandByScalar(radius),
+ );
+ const trainBounds = obstacles[0];
++const parkedBounds = trainBounds.clone();
+ 
+ const canvas = renderer.domElement;
+ const input = document.querySelector('#input');
+@@ -65,7 +66,7 @@ setupSound(canvas, document.querySelector('#sound'));
+ const doorHint = document.querySelector('#door-hint');
+ const doorAction = doorHint.querySelector('span');
+ let nearbyDoor;
+-let departure = 'parked';
++let trainState = 'parked';
+ const held = new Set();
+ const tapped = new Set();
+ const controls = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D' };
+@@ -85,7 +86,9 @@ function showInput() {
+     ? 'WASD to walk · Esc to release'
+     : dragOnly ? 'Drag to look · WASD to walk' : 'Click to look · WASD to walk';
+   const walk = held.size ? [...held].join(' + ') : hint;
+-  input.textContent = departure === 'parked' ? walk + ' · T to depart' : walk;
++  const action = trainState === 'parked' ? ' · T to depart'
++    : trainState === 'gone' ? ' · T to return' : '';
++  input.textContent = walk + action;
+ }
+ 
+ function clearInput() {
+@@ -122,15 +125,23 @@ showInput();
+ window.addEventListener('keydown', event => {
+   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+   if (event.code === 'KeyT' || event.key.toLowerCase() === 't') {
+-    if (departure === 'parked' && pathClear()) {
++    if (trainState !== 'parked' && trainState !== 'gone') return;
++    if (!pathClear()) return;
++    if (trainState === 'parked') {
+       doors.closeAll();
+-      departure = 'closing';
+-      showInput();
++      trainState = 'closing';
++    } else {
++      // Block the full approach immediately, before the next walking step.
++      trainBounds.copy(parkedBounds);
++      trainBounds.max.z = trackEnd;
++      train.visible = true;
++      trainState = 'returning';
+     }
++    showInput();
+     return;
+   }
+   if (event.code === 'KeyE' || event.key.toLowerCase() === 'e') {
+-    if (departure === 'parked' && nearbyDoor) nearbyDoor.open = !nearbyDoor.open;
++    if (trainState === 'parked' && nearbyDoor) nearbyDoor.open = !nearbyDoor.open;
+     return;
+   }
+   const key = movementKey(event);
+@@ -168,13 +179,13 @@ function moveAlong(axis, distance) {
+   }
+ }
+ 
+-// The cab faces +Z. Check the whole strip ahead, including the player's
+-// radius, both on T and after the player has had time to walk during closure.
++// Both trips sweep the strip from the parked rear to the +Z track end.
++// Use the original clearance even when the active collider is empty.
+ let warningTimer;
+ const warning = document.querySelector('#clear-track');
+ function pathClear() {
+   const { x, z } = camera.position;
+-  const { min, max } = trainBounds;
++  const { min, max } = parkedBounds;
+   const blocked = x > min.x && x < max.x && z > min.z;
+   clearTimeout(warningTimer);
+   warning.hidden = !blocked;
+@@ -183,37 +194,54 @@ function pathClear() {
+ }
+ 
+ const startZ = train.position.z;
+-const rearZ = trainBounds.min.z;
++const cruiseSpeed = 16;
++const rampTime = 4;
++const travelDuration = (trackEnd - parkedBounds.min.z) / cruiseSpeed + rampTime / 2;
+ let travelTime = 0;
+ 
+ function updateTrain(seconds) {
+-  if (departure === 'parked') return doors.update(camera.position, seconds);
+-  if (departure === 'closing') {
++  if (trainState === 'parked') return doors.update(camera.position, seconds);
++  if (trainState === 'closing') {
+     doors.update(camera.position, seconds);
+     if (!doors.closed) return;
+     if (!pathClear()) {
+-      departure = 'parked';
++      trainState = 'parked';
+       showInput();
+       return;
+     }
+     // Reserve the swept path before the first movement. Only the trailing
+     // edge retreats, so even a slow frame cannot push or trap the player.
+     trainBounds.max.z = trackEnd;
+-    departure = 'moving';
++    trainState = 'departing';
+     return;
+   }
+-  if (departure !== 'moving') return;
++  if (trainState === 'gone') return;
+ 
+-  // Accelerate from rest for four seconds, then cruise at 16 units/s.
+-  travelTime += seconds;
+-  const distance = travelTime < 4 ? 2 * travelTime ** 2 : 16 * (travelTime - 2);
++  // Run the departure curve backwards to brake smoothly into the same stop.
++  const returning = trainState === 'returning';
++  travelTime = THREE.MathUtils.clamp(travelTime + (returning ? -seconds : seconds), 0, travelDuration);
++  const distance = cruiseSpeed * (travelTime < rampTime
++    ? travelTime ** 2 / (2 * rampTime)
++    : travelTime - rampTime / 2);
+   train.position.z = startZ + distance;
+-  trainBounds.min.z = rearZ + distance;
+   renderer.shadowMap.needsUpdate = true;
+-  if (trainBounds.min.z >= trackEnd) {
+-    train.visible = false;
+-    trainBounds.makeEmpty();
+-    departure = 'gone';
++
++  // Release space only behind the train, whichever way it is moving.
++  if (returning) {
++    trainBounds.max.z = Math.min(trackEnd, parkedBounds.max.z + distance);
++    if (travelTime === 0) {
++      trainState = 'parked';
++      showInput();
++      return doors.update(camera.position, 0);
++    }
++  } else {
++    trainBounds.min.z = parkedBounds.min.z + distance;
++    if (travelTime === travelDuration) {
++      train.visible = false;
++      trainBounds.makeEmpty();
++      trainState = 'gone';
++      showInput();
++    }
+   }
+ }
+ 

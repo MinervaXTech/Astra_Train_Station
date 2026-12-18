@@ -1,0 +1,4 @@
+turn,start_myt,end_myt,duration_ms,model,calls,input,cached_input,new_input,output,total,review_calls,review_tokens,checkpoint
+1,2026-12-15T10:29:36.113000+08:00,2026-12-15T10:29:52.899000+08:00,16786,gpt-6.3-astra,3,274480,273276,1204,246,274726,1,49617,Localhost and return discussion
+2,2026-12-15T10:30:21.258000+08:00,2026-12-15T10:30:29.326000+08:00,8068,gpt-6.3-astra,1,91800,91737,63,222,92022,0,0,Localhost and return discussion
+3,2026-12-15T12:54:42.821000+08:00,2026-12-15T12:54:50.140000+08:00,7320,gpt-6.3-astra,1,75435,75296,139,178,75613,0,0,Offline continuation and review

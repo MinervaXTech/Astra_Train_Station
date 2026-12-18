@@ -1,0 +1,3 @@
+turn,start_myt,end_myt,duration_ms,model,calls,input,cached_input,new_input,output,total,review_calls,review_tokens,checkpoint
+3,2026-12-15T22:47:49.461000+08:00,2026-12-15T22:47:54.244000+08:00,4783,gpt-6.3-astra,1,108197,107898,299,63,108260,0,0,Confirm boarding and guide seating
+4,2026-12-15T22:50:46.973000+08:00,2026-12-15T22:50:51.432000+08:00,4459,gpt-6.3-astra,1,108271,108194,77,71,108342,0,0,Confirm seating and guide the full ride

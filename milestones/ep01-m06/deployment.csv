@@ -1,0 +1,3 @@
+turn,start_myt,end_myt,duration_ms,model,calls,input,cached_input,new_input,output,total,review_calls,review_tokens,checkpoint
+3,2026-12-16T13:59:46.127000+08:00,2026-12-16T14:05:29.153000+08:00,343026,gpt-6.3-astra,27,3873299,3857759,15540,3633,3876932,6,426563,Stage the production test
+4,2026-12-16T14:16:53.631000+08:00,2026-12-16T14:18:16.155000+08:00,82525,gpt-6.3-astra,7,1040602,1037864,2738,620,1041222,3,230267,Publish and verify the production test

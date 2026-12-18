@@ -1,0 +1,517 @@
+diff --git a/src/coast.js b/src/coast.js
+index 3e1a0cb..b43edf4 100644
+--- a/src/coast.js
++++ b/src/coast.js
+@@ -41,6 +41,7 @@ function weatherMap() {
+ }
+ 
+ const skyColor = `
++  uniform mat3 landscape;
+   vec3 sky(vec3 ray) {
+     float h = max(0., ray.y);
+     float d = distance(ray, sun);
+@@ -51,7 +52,7 @@ const skyColor = `
+     color += light * vec3(.36,.28,.035);
+ 
+     // Project the view direction onto horizontal cloud layers, with a bright lower rim.
+-    vec2 uv = ray.xz / (h+.105);
++    vec2 uv = (landscape * vec3(ray.xz,0.)).xy / (h+.105);
+     vec2 q = uv*.147 + vec2(.36,.67);
+     q += .055*(texture2D(noiseMap,q*1.85).r-.5);
+     float bank = texture2D(noiseMap,q).r + .19*texture2D(noiseMap,q*3.7).r;
+@@ -68,14 +69,15 @@ const skyColor = `
+     return mix(color,vec3(1.,1.,.86),1.-smoothstep(.064,.068,d));
+   }`;
+ 
+-// Waves are in station coordinates. The train and the sky keep their fixed
+-// sunset, while only the water receives an animation clock.
++// Sample waves and foam in the same coordinates as the rocks on each section.
+ const seaColor = `
++  uniform mat3 landscape;
+   uniform sampler2D skyline;
+   uniform float seconds;
+   uniform sampler2D rockMap;
++  uniform vec4 shoalBounds;
+   vec3 sea(vec3 ray) {
+-    vec2 p = world.xz;
++    vec2 p = (landscape * vec3(world.xz,1.)).xy;
+     float dist = distance(cameraPosition,world);
+     vec2 bearing = ray.xz / max(.001,length(ray.xz));
+     float facing = max(0.,dot(bearing,normalize(sun.xz)));
+@@ -89,7 +91,8 @@ const seaColor = `
+     float crest = texture2D(noiseMap,(p+drift)*vec2(.84,.096)+bend*.42).r;
+     float detail = texture2D(noiseMap,(p-drift.yx)*vec2(.12,.88)+bend*.41).r;
+     // Foreshortening favours the crests running across the line of sight.
+-    float across = .13+.74*bearing.x*bearing.x;
++    vec2 localBearing = (landscape * vec3(bearing,0.)).xy;
++    float across = .13+.74*localBearing.x*localBearing.x;
+     float ripple = mix(.43*crossWave+.57*detail,.43*swell+.57*crest,across);
+     float slope = smoothstep(.29,.74,ripple);
+     float light = smoothstep(.54,.76,ripple);
+@@ -102,7 +105,7 @@ const seaColor = `
+     water = mix(water,vec3(.94,.56,.54),.54*smoothstep(110.,365.,dist));
+     // Sample the island profiles in the reflected direction. Ripple slope
+     // breaks the silhouettes into bands without a second render pass.
+-    vec2 horizon = normalize(cameraPosition.xz + bearing*155.);
++    vec2 horizon = normalize((landscape * vec3(cameraPosition.xz + bearing*155.,1.)).xy);
+     float u = .5+.5*horizon.y+.035*(crest-detail);
+     float ridge = texture2D(skyline,vec2(u,.5)).r;
+     float elevation = -ray.y + .13*(ripple-.5);
+@@ -117,7 +120,7 @@ const seaColor = `
+     water += vec3(.89,.62,.23)*path*(.08+1.2*smoothstep(.48,.75,ripple));
+ 
+     // A baked distance field follows the existing shoals.
+-    vec2 uv = (p-vec2(0.,-32.))/vec2(48.,64.);
++    vec2 uv = (p-shoalBounds.xy)/shoalBounds.zw;
+     float shoal = texture2D(rockMap,uv).r;
+     float rim = shoal + .36*(crest-.5) + .25*(detail-.5) + .38*(world.y+2.65);
+     water *= 1.-.47*smoothstep(.44,.83,shoal);
+@@ -147,11 +150,17 @@ const displaceSea = `
+ // These shaders specify the sunset palette directly in display space.
+ function atmosphere(scene, sun, rockMap, skyline) {
+   const seconds = { value: 0 };
+-  const uniforms = { sun: { value: sun }, noiseMap: { value: weatherMap() } };
++  const landscape = { value: new THREE.Matrix3() };
++  const uniforms = { landscape, sun: { value: sun.clone() }, noiseMap: { value: weatherMap() } };
++  const stationBounds = new THREE.Vector4(0,-32,48,64);
++  const water = {
++    ...uniforms, seconds, rockMap: { value: rockMap },
++    shoalBounds: { value: stationBounds }, skyline: { value: skyline },
++  };
+   for (const sky of [true, false]) {
+     const geometry = sky ? new THREE.SphereGeometry(480, 48, 32) : seaSurface();
+     const surface = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+-      uniforms: sky ? uniforms : { ...uniforms, seconds, rockMap: { value: rockMap }, skyline: { value: skyline } },
++      uniforms: sky ? uniforms : water,
+       side: sky ? THREE.BackSide : THREE.FrontSide,
+       depthWrite: !sky,
+       vertexShader: `
+@@ -183,10 +192,28 @@ function atmosphere(scene, sun, rockMap, skyline) {
+     surface.renderOrder = sky ? 3 : 2;
+     scene.add(surface);
+   }
+-  return { skyColor, uniforms };
++  const seaSun = new THREE.Vector3(1, .204, 0).normalize();
++  return {
++    skyColor, uniforms,
++    setSeaView(coast) {
++      water.rockMap.value = coast ? coast.rockMap : rockMap;
++      water.skyline.value = coast ? coast.skyline : skyline;
++      water.shoalBounds.value = coast ? coast.bounds : stationBounds;
++      if (coast) {
++        // Invert the shoreline's translation and yaw for the ocean shader.
++        const { x, z } = coast.position;
++        const a = coast.rotation.y, c = Math.cos(a), s = Math.sin(a);
++        landscape.value.set(c,-s,s*z-c*x, s,c,-s*x-c*z, 0,0,1);
++        uniforms.sun.value.copy(seaSun).applyAxisAngle(coast.up, a);
++      } else {
++        landscape.value.identity();
++        uniforms.sun.value.copy(sun);
++      }
++    },
++  };
+ }
+ 
+-function headland(scene, start, end, radius, height, color, random, profile, skyline) {
++export function headland(scene, start, end, radius, height, color, random, profile, skyline) {
+   const points = [], faces = [], colors = [];
+   const ridgeColor = new THREE.Color(color);
+   const haze = ridgeColor.clone().lerp(new THREE.Color(0xffaea0), .33);
+@@ -202,9 +229,11 @@ function headland(scene, start, end, radius, height, color, random, profile, sky
+       ridge = THREE.MathUtils.lerp(profile[k],profile[k+1],u-k);
+       ridge *= 1 + variation + .033*Math.sin(t*49);
+       // Encode angular height along the seaward half of the horizon.
+-      const bin = Math.round((.5 + .5*z/radius) * (skyline.length-1));
+-      const level = Math.min(255, Math.round(255*height*ridge/(radius*.15)));
+-      skyline[bin] = Math.max(skyline[bin], level);
++      if (skyline) {
++        const bin = Math.round((.5 + .5*z/radius) * (skyline.length-1));
++        const level = Math.min(255, Math.round(255*height*ridge/(radius*.15)));
++        skyline[bin] = Math.max(skyline[bin], level);
++      }
+       const top = ridgeColor.clone().lerp(haze,1-Math.min(1,ridge*1.8));
+       colors.push(...haze.toArray(),...top.toArray());
+     } else {
+@@ -223,14 +252,14 @@ function headland(scene, start, end, radius, height, color, random, profile, sky
+   })));
+ }
+ 
+-export function createCoast(scene) {
++export function createCoast(scene, station) {
+   const sun = new THREE.Vector3(.106, .204, -1).normalize();
+-  const rockMap = shoals(scene, randomSource(402));
++  const rockMap = shoals(station, randomSource(402));
+   const skyline = new Uint8Array(384);
+-  coastalPlants(scene, randomSource(248));
++  coastalPlants(station, randomSource(248));
+   const random = randomSource(107);
+   const headlands = new THREE.Group();
+-  scene.add(headlands);
++  station.add(headlands);
+   headland(headlands, -.94, .017, 131, 14, 0xad7990, random);
+   headland(headlands, .37, .84, 193, 15, 0xb77991, random,
+     [0,.07,.16,.39,.35,.5,.66,.85,.97,.96,.72,.51,.39,.21,.13,.05,0], skyline);
+@@ -344,8 +373,8 @@ function shoals(scene, random) {
+   const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(),
+     new THREE.MeshPhongMaterial({ color: 0x524757, flatShading: true }), 72);
+   // Store the distance to the closest rock edge over the 48 × 64 shoal area.
+-  const width = 384, height = 512, scale = 8;
+-  const coast = new Uint8Array(width*height);
++  const scale = 8;
++  const foam = foamMap(new THREE.Vector4(0,-32,48,64), scale);
+   const item = new THREE.Object3D();
+   for (let i = 0; i < rocks.count; i++) {
+     const [x,z] = [[19,5],[15,24],[34,-21],[10,-5]][i%4];
+@@ -356,7 +385,17 @@ function shoals(scene, random) {
+     item.rotation.set(random()*.3,a,random()*.4);
+     item.updateMatrix();
+     rocks.setMatrixAt(i,item.matrix);
+-    const u = item.position.x*scale, v = (item.position.z+32)*scale;
++    foam.add(item.position.x, item.position.z, size);
++  }
++  scene.add(rocks);
++  return foam.texture;
++}
++
++export function foamMap(bounds, scale) {
++  const width = bounds.z*scale, height = bounds.w*scale;
++  const coast = new Uint8Array(width*height);
++  function add(x, z, size) {
++    const u = (x-bounds.x)*scale, v = (z-bounds.y)*scale;
+     const extent = (size+1.7)*scale;
+     for (let j = Math.max(0,Math.floor(v-extent)); j < Math.min(v+extent,height); j++) {
+       for (let k = Math.max(0,Math.floor(u-extent)); k < Math.min(u+extent,width); k++) {
+@@ -366,11 +405,10 @@ function shoals(scene, random) {
+       }
+     }
+   }
+-  scene.add(rocks);
+-  return linearMap(coast,width,height);
++  return { add, texture: linearMap(coast,width,height) };
+ }
+ 
+-function linearMap(data, width, height) {
++export function linearMap(data, width, height) {
+   const map = new THREE.DataTexture(data, width, height, THREE.RedFormat);
+   map.magFilter = THREE.LinearFilter;
+   map.minFilter = THREE.LinearMipmapLinearFilter;
+diff --git a/src/main.js b/src/main.js
+index 7c580ea..147928e 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -337,9 +337,8 @@ const startZ = train.position.z;
+ const cruiseSpeed = 16;
+ const rampTime = 4;
+ const travelDuration = route.length / cruiseSpeed + rampTime;
+-// Center the whole consist between the portals at the hidden join.
++// Use the middle of the consist to cross each join with all cars inside.
+ const trainCenter = (parkedBounds.min.z + parkedBounds.max.z) / 2;
+-const wrapAt = route.length / 2 - trainCenter;
+ let travelTime = 0;
+ 
+ function stopTrain() {
+@@ -373,10 +372,14 @@ function updateTrain(seconds) {
+   const distance = travelTime < rampTime ? ramp(travelTime)
+     : remaining < rampTime ? route.length - ramp(remaining)
+     : cruiseSpeed * (travelTime - rampTime/2);
+-  train.position.z = startZ + distance - (distance >= wrapAt ? route.length : 0);
+-  renderer.shadowMap.needsUpdate = true;
++  const offset = route.advance(trainCenter + distance, !!passenger);
++  train.position.z = startZ + (distance - offset);
++  train.visible = !!passenger || !route.atSea;
++  // The station is out of sight between tunnels. Its shadows can stay cached.
++  if (!route.atSea) renderer.shadowMap.needsUpdate = true;
+   if (passenger) placePassengerCamera();
+-  const label = remaining <= rampTime ? 'Arriving' : travelTime <= rampTime ? 'Departing' : 'In transit';
++  const viewZ = passenger ? camera.position.z : trainCenter + distance - offset;
++  const label = route.section(viewZ, distance >= route.length/2);
+   const status = label + ' · Doors locked';
+   if (trip.textContent !== status) trip.textContent = status;
+   if (remaining < 1e-9) {
+diff --git a/src/station.js b/src/station.js
+index 01fa7ed..e80edfa 100644
+--- a/src/station.js
++++ b/src/station.js
+@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
+ 
+ import { makeTrain } from './train.js';
+ import { createCoast } from './coast.js';
++import { createSeaside } from './scenery.js';
+ import { bulb, canvasTexture, concrete, edge, flare, paving, ridge, steel, wood } from './materials.js';
+ 
+ // Sizes are [width, height, depth]. Positions are [x, y, z] at the box center.
+@@ -254,16 +255,31 @@ function railings(scene) {
+ 
+ const railLength = 108;
+ 
+-// The two bores share the same wall pattern. Both lengths are whole
+-// multiples of its pitch, so the view through every window agrees at the join.
+-function makeTunnels(scene, trackX, headlands) {
++// The wall pattern repeats a whole number of times between each pair of
++// portals, so both halves of each tunnel line up at the hidden join.
++function makeTunnels(world, scene, trackX, sky) {
+   const mouth = 40;
+   const pitch = 16;
++  const coastEnd = 160;
++  const tunnel = 5*pitch;
++  const halfLap = mouth + tunnel + coastEnd;
+   const depth = 8*pitch;
++  const coast = createSeaside(world, trackX, coastEnd);
++  // Keep the bridge straight beneath the rigid cars. Looking down through
++  // either window reveals the passing posts and the edge of the deck.
++  const bridge = new THREE.Group();
++  world.add(bridge);
++  box(bridge,[5.4,.72,2*coastEnd],[trackX,-1.56,0],concrete(5.4,2*coastEnd));
++  for (const side of [-1,1]) {
++    const x = trackX+side*2.62;
++    row(bridge,[.068,1,.068],[x,-.7,-coastEnd+2],coastEnd/2,4,steel);
++    box(bridge,[.07,.07,2*coastEnd],[x,-.2,0],edge);
++  }
+   const trackEnd = railLength/2;
+   const lining = new THREE.Group();
+   const stops = new THREE.Group();
+-  scene.add(lining, stops);
++  world.add(lining);
++  scene.add(stops);
+   const dark = new THREE.MeshBasicMaterial({ color: 0x151422 });
+   const map = canvasTexture(1024, 512, ctx => {
+     ctx.fillStyle = '#242231';
+@@ -292,13 +308,15 @@ function makeTunnels(scene, trackX, headlands) {
+   });
+   map.wrapS = THREE.RepeatWrapping;
+   map.repeat.x = depth/pitch;
+-  const wall = new THREE.MeshBasicMaterial({ map });
++  const wall = new THREE.MeshBasicMaterial({ map, fog: false });
+   const length = trackEnd-mouth;
+   const shell = concrete(6, length);
+   for (const sign of [-1, 1]) {
+     const z = sign*(trackEnd+mouth)/2;
+     const face = sign*mouth;
+     const mid = sign*(mouth+depth/2);
++    const bore = new THREE.Group();
++    lining.add(bore);
+     for (const side of [-1, 1]) {
+       const x = trackX+side*2.56;
+       box(scene,[.7,7.4,length],[x,2.49,z],shell);
+@@ -309,34 +327,55 @@ function makeTunnels(scene, trackX, headlands) {
+       const panel = new THREE.Mesh(new THREE.PlaneGeometry(depth,7.4), wall);
+       panel.position.set(trackX+side*2.19,2.49,mid);
+       panel.rotation.y = -side*Math.PI/2;
+-      lining.add(panel);
++      bore.add(panel);
+     }
+     box(scene,[5.84,.64,length],[trackX,6.34,z],shell);
+     box(scene,[6.1,1.36,.62],[trackX,5.94,face],shell,.07);
+     box(scene,[6.18,.12,.75],[trackX,6.59,face],edge);
+     box(scene,[4.3,.12,.37],[trackX,5.21,face],steel);
+     box(stops,[4.48,7.4,.1],[trackX,2.49,sign*(trackEnd-.5)],dark);
+-    for (const y of [-1.22,6]) box(lining,[4.4,.08,depth],[trackX,y,mid],dark);
+-    box(lining,[4.4,7.4,.1],[trackX,2.49,sign*(mouth+depth)],dark);
++    for (const y of [-1.22,6]) box(bore,[4.4,.08,depth],[trackX,y,mid],dark);
++    box(bore,[4.4,7.4,.1],[trackX,2.49,sign*(mouth+depth)],dark);
+   }
+   // The short back walls block oblique views from the platform. A rider
+   // needs the longer lining and the whole train, including the gangways.
+   const limit = { value: trackEnd-.25 };
+-  lining.visible = false;
++  lining.visible = bridge.visible = false;
+   return {
+-    limit, length: 12*pitch,
++    limit, length: 2*halfLap, atSea: false,
++    // Two stretches of straight track share the same repeating tunnel walls.
++    // Shift the origin halfway through each bore, always moving forward.
++    advance(center, aboard) {
++      const away = center >= mouth + tunnel/2 && center < halfLap + coastEnd + tunnel/2;
++      const offset = away ? halfLap : center > halfLap ? 2*halfLap : 0;
++      this.atSea = away;
++      scene.visible = !(away && aboard);
++      coast.visible = away && aboard;
++      if (coast.visible) coast.place(center - offset);
++      return offset;
++    },
++    section(z, returning) {
++      if (Math.abs(z) > (this.atSea ? coastEnd : mouth)) return 'Tunnel';
++      if (this.atSea) return 'Seaside';
++      return returning ? 'Arriving' : 'Departing';
++    },
+     setView(aboard, cameraZ) {
+-      // The original horizon is a ring of meshes that intersects the bore.
+-      // Hide it only while the passenger is enclosed by the tunnel walls.
+-      headlands.visible = !aboard || Math.abs(cameraZ) < mouth+4;
++      // A platform observer stays at Astra while the train is away.
++      const scenic = coast.visible;
++      bridge.visible = scenic;
++      const extension = scenic ? coastEnd-mouth : 0;
++      lining.children[0].position.z = -extension;
++      lining.children[1].position.z = extension;
++      sky.headlands.visible = !aboard || Math.abs(cameraZ) < mouth+4;
++      sky.setSeaView(scenic ? coast : null);
+       stops.visible = !aboard;
+       lining.visible = aboard;
+-      limit.value = aboard ? mouth+depth : trackEnd-.25;
++      limit.value = aboard ? mouth+extension+depth : trackEnd-.25;
+     },
+   };
+ }
+ 
+-function railBed(scene, sky) {
++function railBed(world, scene, sky) {
+   const trackX = -5.05;
+   box(scene, [7, 1.55, railLength], [-7.1, -1.985, 0], concrete(7, railLength));
+   const wall = concrete(106, 3.4);
+@@ -361,12 +400,15 @@ function railBed(scene, sky) {
+     for (let i=0; i<5; i++) box(scene,[.115,.036,.115],[trackX,4.92+.064*i,z],edge);
+   }
+   for (const y of [4.32, 5.31, 5.73]) box(scene,[.023,.023,104],[trackX,y,0],steel);
+-  const route = makeTunnels(scene, trackX, sky.headlands);
+-  return { ...makeTrain(scene, trackX, sky, route.limit), route };
++  const route = makeTunnels(world, scene, trackX, sky);
++  const { train, doors } = makeTrain(world, trackX, sky, route.limit);
++  return { train, doors, route };
+ }
+ 
+-export function createStation(scene) {
+-  const sky = createCoast(scene);
++export function createStation(world) {
++  const scene = new THREE.Group();
++  world.add(scene);
++  const sky = createCoast(world, scene);
+   const platform = box(scene, [7.2,1.2,60], [0,-.6,0], concrete(7.2,60));
+   // Continue the sea wall beneath the planted edges, outside the walkable surface.
+   box(scene,[7.85,2.52,60], [.325,-1.55,0],concrete(7.85,60));
+@@ -379,7 +421,7 @@ export function createStation(scene) {
+   row(scene, [.32,.014,.975], [-3.43,.005,-29.5],60,1,concrete(.32,1));
+   tactilePath(scene);
+   railings(scene);
+-  const { train, doors, route } = railBed(scene, sky);
++  const { train, doors, route } = railBed(world, scene, sky);
+   for (let z=-28; z<=12; z+=8) {
+     box(scene, [.095,4.13,.095],[3.56,.865,z],steel);
+     box(scene, [1.03,.082,.12],[3.1,2.9,z],steel);
+diff --git a/src/scenery.js b/src/scenery.js
+new file mode 100644
+index 0000000..ccc4f10
+--- /dev/null
++++ b/src/scenery.js
+@@ -0,0 +1,121 @@
++import * as THREE from 'three';
++import { foamMap, headland, linearMap, randomSource } from './coast.js';
++import { flare } from './materials.js';
++
++// A long arc through the bay. The tangent at the middle car stays parallel
++// to the train's +Z axis, so the existing straight gangways remain continuous.
++const radius = 145;
++function point(distance, offset) {
++  const angle = distance/radius;
++  return [(radius+offset)*Math.cos(angle), (radius+offset)*Math.sin(angle)];
++}
++
++export function createSeaside(world, trackX, end) {
++  const coast = new THREE.Group();
++  world.add(coast);
++  coast.visible = false;
++  coast.place = z => {
++    coast.position.set(trackX-radius, 0, z);
++    coast.rotation.y = z/radius;
++  };
++
++  const random = randomSource(510);
++  // Broken ridgelines on the far shore, with smaller, darker islands in front.
++  const skyline = new Uint8Array(256);
++  const profile = [0,.09,.15,.36,.44,.41,.62,.9,1,.83,.58,.46,.5,.32,.13,.07,0];
++  for (const [angle, width, r, height, color] of [
++    [.31,.85,330,26,0xb57991], [1.16,.53,345,15,0xad7798],
++    [1.86,1.12,315,27,0xb47994], [2.91,.7,360,22,0xa4748c],
++    [.72,.39,246,10,0x715881], [1.15,.28,263,8,0x856287],
++    [1.84,.31,231,9,0x735778], [2.24,.55,276,14,0x846286],
++    [3.54,1.86,265,32,0xae7996], [5.42,1.23,232,26,0x926985],
++    [4.82,1.28,158,26,0x795c80],
++  ]) {
++    headland(coast, angle-width/2, angle+width/2, r, height, color, random, profile, angle < Math.PI ? skyline : null);
++  }
++
++  coast.skyline = linearMap(skyline,skyline.length,1);
++
++  // One foam texture and three batches for all the near shore detail.
++  coast.bounds = new THREE.Vector4(-64,-256,320,512);
++  const foam = foamMap(coast.bounds, 3);
++  coast.rockMap = foam.texture;
++  const rocks = [], foliage = [], pines = [];
++  function stone(x, z, size, height) {
++    rocks.push([x,-2.87,z,size,height,random()>.5 ? 0x594956 : 0x423f55]);
++    foam.add(x,z,size);
++  }
++  for (const side of [-1,1]) {
++    for (let d=-end; d<end; d+=1.45) {
++      // Gaps in the bank reveal the water directly under the windows.
++      const bluff = Math.sin(d*.071+side) + .58*Math.cos(d*.16+2*side);
++      if (bluff < -.66) continue;
++      const width = 1.45+random()*1.8;
++      const [x,z] = point(d, side*(8+random()*3+bluff));
++      const height = 1.4+random()+Math.max(0,bluff)*(side<0 ? 2.3 : .72);
++      stone(x,z,width,height);
++      if (height > 2.6) {
++        foliage.push([x,-3.18+height*.91,z,width*.86,.85,random()>.5 ? 0x52603b : 0x364839]);
++        if (height>3.8 && random()<.48) {
++          pines.push([x,height-1.45,z,1.04,2.8+random()*2,0x304036]);
++        }
++      }
++    }
++    for (let i=0; i<24; i++) {
++      const [cx,cz] = point((random()*2-1)*end,side*(17+random()*38));
++      for (let n=0; n<9; n++) {
++        const a = random()*Math.PI*2, r = random()*7;
++        const size = (.7+random()*2.9)*(1-r*.1);
++        stone(cx+r*Math.cos(a),cz+r*Math.sin(a),size,size*(.66+random()*.7));
++      }
++    }
++  }
++
++  // A single identifiable point to watch drift from window to window.
++  const [x,z] = point(51,39);
++  stone(x,z,7,5.1);
++  for (let i=0; i<22; i++) {
++    const a = i*2.4, r = 4+random()*6;
++    stone(x+r*Math.cos(a),z+r*Math.sin(a),2+random()*2,1.6+random()*2);
++  }
++  lighthouse(coast,x,z);
++  const material = new THREE.MeshLambertMaterial({ flatShading: true, emissive: 0x1e1523 });
++  function batch(list, geometry) {
++    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
++    const item = new THREE.Object3D();
++    list.forEach(([x,y,z,w,h,color],i) => {
++      item.position.set(x,y,z);
++      item.rotation.set(random()*.16,random()*Math.PI*2,random()*.15);
++      item.scale.set(w,h,w*1.1);
++      item.updateMatrix();
++      mesh.setMatrixAt(i,item.matrix);
++      mesh.setColorAt(i,new THREE.Color(color));
++    });
++    coast.add(mesh);
++  }
++  batch(rocks, new THREE.DodecahedronGeometry());
++  batch(foliage, new THREE.IcosahedronGeometry(1,1));
++  batch(pines, new THREE.ConeGeometry(1,1,7));
++  return coast;
++}
++
++function lighthouse(parent,x,z) {
++  const tower = new THREE.Group();
++  tower.position.set(x,0,z);
++  parent.add(tower);
++  const cream = 0xffe1ba, red = 0xbb4433, iron = 0x382e42;
++  function tier(bottom, top, y, h, color) {
++    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(top,bottom,h,16),
++      new THREE.MeshLambertMaterial({ color, emissive: color===cream ? 0x594034 : 0x241625 }));
++    mesh.position.y = y+h/2;
++    tower.add(mesh);
++  }
++  tier(1.95,1.56,0,4,cream);
++  tier(1.56,1.32,4,2.5,red);
++  tier(1.32,1,6.5,3.2,cream);
++  tier(1.62,1.62,9.7,.34,iron);
++  tier(.92,.92,10,1.55,0xffbd56);
++  tier(1.26,.16,11.55,.96,red);
++  tier(.08,.08,12.51,1,iron);
++  flare(tower,[-.99,10.8,0],5);
++}

@@ -1,0 +1,4 @@
+ep*-m*/before.html binary
+ep*-m*/after.html binary
+ep*-m*/*.zip binary
+ep*-m*/restore-draft.patch -whitespace
