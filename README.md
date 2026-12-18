@@ -1,21 +1,16 @@
 # Astra Train Station · Astra Bay
 
-[Play Astra Bay](https://train.sinkalan.com/assets/ep01-m07/game.html#bay) · [View the empty platform](https://train.sinkalan.com/assets/ep01-m07/game.html#platform) · [Start by the window](https://train.sinkalan.com/assets/ep01-m07/game.html#window)
+[Watch the train arrive](https://train.sinkalan.com/assets/ep01-m09/game.html#bay-arrival) · [Start inside Car 1](https://train.sinkalan.com/assets/ep01-m09/game.html#open-aisle) · [Milestone timeline](https://train.sinkalan.com/)
 
-The Astra Bay station redesign keeps its M06 project title. The release uses `ep01-m07` to preserve [M06 Cinematic Coastline](https://train.sinkalan.com/assets/ep01-m06/game.html#window) and its [offline preview](previews/ep01-m06/).
+M09 updates the station, hillside and train interior. All doors and platform gates open automatically at the stop.
 
-Press **T** to ride. Click or drag to look around. From the platform, walk with **WASD**, press **E** at a door and use **F** beside a bench to sit or stand. You can walk between all three cars during the trip.
+Click or drag to look around, and use **WASD** to walk. After boarding, press **E** to close the doors, then **T** to depart. Press **F** beside a bench to sit or stand. You can walk between all three cars during the trip.
 
 ## Start locally
 
 Use a desktop browser with WebGL 2 and a keyboard. This copy uses Node.js 22.12 or newer and npm.
 
-1. Open a terminal in the Version 2 folder.
-
-   ```bash
-   cd "$HOME/Desktop/Astra Train Station V2"
-   ```
-
+1. Open a terminal in the repository folder.
 2. On a fresh copy only, install dependencies with `npm ci`. Skip this step if they are already installed.
 3. Start the development server.
 
@@ -35,7 +30,7 @@ Use a desktop browser with WebGL 2 and a keyboard. This copy uses Node.js 22.12 
 
 Start at the root URL for the original straight walk. Open a fresh tab with `#bay` for the lighthouse and station clock, `#platform` to watch the train return, or `#window` for a seat in Car 1. The game reads these shortcuts on page load.
 
-Walk beside the tactile paving toward the train. Press E beside an entrance and wait for both the platform gates and train doors to open. Use the yellow side path to reach the open lookout.
+Walk beside the tactile paving toward the train and board when the doors and gates are fully open. Use the yellow side path to reach the open lookout.
 
 ## Test collisions
 
