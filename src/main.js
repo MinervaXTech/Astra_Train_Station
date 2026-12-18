@@ -180,7 +180,7 @@ function showInput() {
   if (trainState === 'parked') {
     if (!passenger) action += ' · T to depart';
     else if (!crossingDoor()) {
-      action += doors.opening ? ' · E to close all doors' : ' · E to reopen · T to ride';
+      action += doors.opening ? ' · E to close doors, then T to ride' : ' · E to reopen · T to ride';
     }
   }
   input.textContent = walk + action;
