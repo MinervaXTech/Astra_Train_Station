@@ -105,26 +105,9 @@ function poster() {
   });
 }
 
-// A faint reflection of the light strips leaves the real animated sea visible.
-function glazing() {
-  const map = canvasTexture(768, 256, ctx => {
-    rect(ctx, gradient(ctx,0,256,'#edb99d69','#f6d8bf14','#693a6529','#ef8c7359'),0,0,768,256);
-    for (const x of [20,395]) {
-      rect(ctx, '#fff9df55',x,23,340,8,4);
-      rect(ctx, '#ffebbf26',x,44,340,3);
-    }
-    ctx.transform(1,0,-.45,1,0,0);
-    for (const x of [228,620]) {
-      rect(ctx, '#ffedcd13',x,0,75,260);
-      rect(ctx, '#ffedcd18',x+84,0,14,260);
-    }
-  });
-  return new THREE.MeshBasicMaterial({ map, transparent:true, opacity:.55, depthWrite:false });
-}
-
 // Baked diffuse shading under the moving sunlight and tunnel lamps.
 // All the untextured fittings share one draw, including the handles.
-export function makeInteriors(centers, offsets, leaf) {
+export function makeInteriors(centers, offsets, leaf, glass) {
   const room = new THREE.Group();
   const interiors = new THREE.Group();
   // Only the first room is visible through the cab during approach.
@@ -197,7 +180,7 @@ export function makeInteriors(centers, offsets, leaf) {
   });
   face(vinyl,0,floor,0,wall*2,end*2,0).rotation.x = -Math.PI/2;
   box(cream,0,2.705,0,2.94,.09,13);
-  const ad = poster(), glass = glazing();
+  const ad = poster();
   const priorityLabel = panel(512,112,ctx => {
     rect(ctx, '#fff8d8',0,0,512,112,12);
     rect(ctx, '#19617b',5,5,502,102,8);

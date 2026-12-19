@@ -1,0 +1,1601 @@
+diff --git a/index.html b/index.html
+index 5eeb786..29ea149 100644
+--- a/index.html
++++ b/index.html
+@@ -3,7 +3,7 @@
+   <head>
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1" />
+-    <title>Astra Train Station · M06 · Cinematic Coastline</title>
++    <title>Astra Train Station · M06 · Astra Bay</title>
+     <style>
+       body { margin: 0; background: #ffcca3; }
+       canvas { display: block; }
+@@ -13,7 +13,7 @@
+         padding: 7px 12px;
+         border-radius: 6px;
+         color: white;
+-        background: #14152bcc;
++        background: #0c2426db;
+         font: 14px system-ui, sans-serif;
+       }
+       #input { left: 16px; pointer-events: none; }
+@@ -26,7 +26,7 @@
+       }
+       #door-hint small { color: #ffe4aa; font-size: inherit; }
+       #sound { right: 16px; border: 0; cursor: pointer; }
+-      #sound:hover { background: #14152bf2; }
++      #sound:hover { background: #102829f2; }
+       #sound:focus-visible { outline: 2px solid #ffe4aa; outline-offset: 2px; }
+       kbd { margin-left: 4px; padding: 1px 4px; border: 1px solid #ffe4aa99; border-radius: 3px; color: #ffe4aa; font: 12px system-ui, sans-serif; }
+       @media (max-width: 510px) {
+diff --git a/src/architecture.js b/src/architecture.js
+new file mode 100644
+index 0000000..917f063
+--- /dev/null
++++ b/src/architecture.js
+@@ -0,0 +1,361 @@
++import { createBay } from './bay.js';
++import * as THREE from 'three';
++import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
++import { aggregate, canvasTexture, wood } from './materials.js';
++import { stationSigns, posters } from './signs.js';
++import { randomSource } from './coast.js';
++
++const ivory=0xeee7d7, frame=0x858984, dark=0x303941, teal=0x157e80;
++const red=0xc3392f, iron=0x555955, black=0x171d22, silver=0xc5c6be;
++
++// Local UVs on the steel uprights run from the base plate to the
++// rafter. Small scratches and tide marks accumulate near the bottom.
++function columnMap() {
++  const random=randomSource(242);
++  return canvasTexture(128,1024,ctx=>{
++    for(let i=0;i<8;i++) ctx.drawImage(aggregate.image,0,128*i,128,128);
++    const dirt=ctx.createLinearGradient(0,0,0,1024);
++    dirt.addColorStop(0,'#2620166a');
++    dirt.addColorStop(.19,'#30291900');
++    dirt.addColorStop(.83,'#30291900');
++    dirt.addColorStop(1,'#422b1669');
++    ctx.fillStyle=dirt;
++    ctx.fillRect(0,0,128,1024);
++    for(let i=0;i<360;i++) {
++      const x=random()*128, y=1024-random()**3*1024;
++      ctx.fillStyle=i%2 ? '#50392680' : '#efe7d799';
++      ctx.fillRect(x,y,.6+random()*2,random()*5);
++    }
++    ctx.fillStyle='#fff5dc6b';
++    for(const x of [0,126])ctx.fillRect(x,0,2,1024);
++  });
++}
++
++function finishes() {
++  // A small, prefiltered reflection source for coated metal, rails and glass.
++  const envMap=canvasTexture(256,128,ctx=>{
++    const sky=ctx.createLinearGradient(0,0,0,128);
++    for(const [h,c] of [[0,'#7698c5'],[.36,'#fff6da'],[.5,'#d7e2ec'],[.51,'#605953'],[1,'#948371']])
++      sky.addColorStop(h,c);
++    ctx.fillStyle=sky;
++    ctx.fillRect(0,0,256,128);
++    for(let i=0;i<24;i++){
++      ctx.fillStyle=i%3 ? '#56544f' : '#383b3e';
++      ctx.fillRect(i*10,37,2,29);
++    }
++    ctx.fillRect(0,36,256,6);
++  });
++  envMap.mapping=THREE.EquirectangularReflectionMapping;
++  const finish=(roughness,metalness,extra={})=>new THREE.MeshStandardMaterial({
++    roughness,metalness,envMap,envMapIntensity:.55,...extra,
++  });
++  return {
++    paint:finish(.54,.09,{map:aggregate}),
++    enamel:finish(.54,.16,{map:columnMap()}),
++    cedar:wood,
++    alloy:finish(.29,.73),
++    rubber:finish(.9,.01),
++    glass:finish(.12,.45,{transparent:true,depthWrite:false,opacity:.39,envMapIntensity:1.15}),
++    lamp:new THREE.MeshBasicMaterial({toneMapped:false}),
++  };
++}
++
++// Group fittings by geometry and finish. One draw per batch, including
++// the edges, slats and fasteners that travel with the gate leaves.
++function builder(scene,finish) {
++  const groups=new Map();
++  const solid=new THREE.BoxGeometry();
++  const sheet=new THREE.PlaneGeometry();
++  const round=new RoundedBoxGeometry(1,1,1,1,.09);
++  const pipe=new THREE.CylinderGeometry(.5,.5,1,10);
++  const part=new THREE.Object3D();
++  const up=new THREE.Vector3(0,1,0);
++  function add(geometry,material,color,motion) {
++    if (!groups.has(material)) groups.set(material,new Map());
++    const batch=groups.get(material);
++    if (!batch.has(geometry)) batch.set(geometry,[]);
++    part.updateMatrix();
++    batch.get(geometry).push({matrix:part.matrix.clone(),color,motion});
++  }
++  function box(x,y,z,w,h,d,color,mat=finish.paint,angle=0,motion=null,rounded=false) {
++    part.position.set(x,y,z);
++    part.scale.set(w,h,d);
++    part.rotation.set(0,0,angle);
++    add(rounded ? round : solid,mat,color,motion);
++  }
++  function line(a,b,w,d,color,mat=finish.paint,cylinder=false) {
++    const delta=new THREE.Vector3().subVectors(b,a);
++    part.position.lerpVectors(a,b,.5);
++    part.scale.set(w,delta.length(),d);
++    part.quaternion.setFromUnitVectors(up,delta.normalize());
++    add(cylinder ? pipe : solid,mat,color);
++  }
++  function face(x,y,z,w,h,material,angle=0,pitch=0) {
++    part.position.set(x,y,z);
++    part.scale.set(w,h,1);
++    part.rotation.set(pitch,angle,0,'YXZ');
++    add(sheet,material,0xffffff);
++  }
++  function flush() {
++    for(const [mat,batches] of groups) for(const [geometry,items] of batches) {
++      const mesh=new THREE.InstancedMesh(geometry,mat,items.length);
++      mesh.castShadow=mesh.receiveShadow=!mat.transparent && !mat.isMeshBasicMaterial;
++      const rgb=new THREE.Color();
++      items.forEach(({matrix,color,motion},i)=>{
++        mesh.setColorAt(i,rgb.set(color));
++        mesh.setMatrixAt(i,matrix);
++        if(motion) motion.parts.push({mesh,i,matrix,z:matrix.elements[14]});
++      });
++      scene.add(mesh);
++    }
++  }
++  return {box,face,line,flush,...finish};
++}
++
++const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
++const halfTurn=Math.PI/2;
++const columnX=1.28;
++const seaGreen=0x92b2a1, trim=0x537b74;
++
++function canopy(b,signs,solid) {
++  const {box,face,line,alloy,lamp,cedar,glass}=b;
++  // Both wings shed rain into a gutter directly over the posts.
++  const height=x=>3.63+Math.abs(x-columnX)*.106;
++  const anchor=(x,z,offset=0)=>vec(x,height(x)+offset,z);
++  const random=randomSource(516);
++  for(const [a,c] of [[-3.61,-2.12],[-1.43,columnX],[columnX,3.67]]) {
++    const span=c-a, mid=(a+c)/2, angle=Math.atan((height(c)-height(a))/span);
++    box(mid,height(mid)+.06,0,span*1.006,.12,60,iron,alloy,angle);
++    const n=Math.ceil(span/.17);
++    for(let i=0;i<n;i++){
++      const x=a+(i+.5)*span/n;
++      box(x,height(x)-.027,0,span/n-.005,.05,60,
++        [0xe1ad81,0xdaaa83,0xd9a57e,0xe9b888][Math.floor(random()*4)],cedar,angle);
++    }
++  }
++  box(-1.775,height(-1.775),0,.698,.024,60,0xb7d5df,glass,-.106);
++  for(const x of [-3.61,-2.12,-1.43,columnX,3.67]){
++    box(x,height(x)-.025,0,.092,.258,60,trim);
++    box(x,height(x)-.151,0,.14,.022,60,seaGreen);
++  }
++  for(let z=-29.75;z<30;z+=1.5) line(anchor(-2.12,z),anchor(-1.43,z),.041,.052,silver,alloy);
++  for(let bay=0;bay<10;bay++) {
++    const z=bay===0 ? -28.45 : bay===9 ? 26.23 : -29+bay*6;
++    const x=columnX;
++    solid(x,z,.53,.53);
++    box(x,.16,z,.53,.32,.53,0xa0998b,b.enamel);
++    box(x,.025,z,.55,.05,.55,0x625d53);
++    box(x,.337,z,.461,.04,.461,iron,alloy);
++    box(x,1.84,z,.324,3,.324,seaGreen,b.enamel);
++    for(const h of [.397,.54,2.36,2.405]) box(x,h,z,.348,.02,.348,trim);
++    for(const side of [-1,1]) {
++      const edge=side<0 ? -3.61 : 3.67;
++      line(anchor(x,z,-.19),anchor(edge,z,-.19),.26,.166,trim);
++      for(const dy of [-.315,-.064])
++        line(anchor(x,z,dy),anchor(edge,z,dy),.036,.255,seaGreen);
++      // Tapered knee made from shallow segments with bolted flange plates.
++      const knee=[vec(x,2.36,z),vec(x+.26*side,2.87,z),vec(x+.65*side,3.19,z),
++        vec(x+1.68*side,3.55,z)];
++      for(let i=0;i<3;i++) {
++        line(knee[i],knee[i+1],.268-i*.045,.238,seaGreen);
++      }
++      for(const d of [-1,1]){
++        box(x+side*.192,.383,z+d*.19,.044,.056,.044,silver,alloy);
++        box(x+.085*side,2.746,z+d*.139,.25,.57,.049,trim,undefined,-side*.38);
++        for(let i=0;i<3;i++)
++          box(x+side*(.066+i*.066),2.60+i*.14,z+d*.17,.042,.042,.021,silver,alloy);
++      }
++    }
++    line(vec(x+.191,.17,z),vec(x+.191,3.65,z),.067,.067,trim,alloy,true);
++    for(const y of [.72,2.33,3.23]) box(x+.188,y,z,.102,.056,.105,iron);
++    if(z<24) face(x-.164,1.75,z,.22,1.12,signs.column,-halfTurn);
++    if(bay%3===1) {
++      face(x,2.04,z+.165,.31,.31,signs.emergency);
++      box(x,1.68,z+.19,.19,.27,.09,0xe4a534);
++      box(x,1.68,z+.25,.106,.105,.065,red,undefined,0,null,true);
++    }
++  }
++  // Exposed conduits under the glue-laminated timber lining.
++  for(let i=0;i<4;i++) {
++    const x=.47+.065*i;
++    line(anchor(x,-30,-.38),anchor(x,30,-.38),.042,.042,iron,alloy,true);
++  }
++  for(let z=-29;z<30;z+=3) box(.57,height(.57)-.42,z,.34,.03,.05,trim);
++  for(const px of [-.78,2.96]) for(let z=-27.5;z<30;z+=3) {
++    const y=height(px);
++    for(const dz of [-.69,.69]) box(px,y-.184,z+dz,.028,.29,.038,iron);
++    box(px,y-.34,z,.245,.091,1.83,frame,alloy);
++    box(px,y-.389,z,.22,.015,1.77,ivory);
++    for(const dx of [-.05,.05])
++      line(vec(px+dx,y-.42,z-.851),vec(px+dx,y-.42,z+.851),.042,.042,0xfffae8,lamp,true);
++  }
++}
++
++function bench(b,x,z) {
++  const {box,alloy,cedar}=b;
++  for(const dz of [-.88,.88]) {
++    box(x,.044,z+dz,.58,.078,.073,dark);
++    box(x,.22,z+dz,.1,.36,.073,iron);
++    box(x,.398,z+dz,.61,.073,.073,trim);
++    box(x+.269,.625,z+dz,.064,.56,.069,trim,alloy,-.155);
++    box(x-.124,.52,z+dz,.038,.196,.04,iron);
++    box(x+.012,.625,z+dz,.41,.043,.057,dark,alloy,0,null,true);
++  }
++  for(let i=0;i<5;i++) {
++    box(x-.244+i*.102,.463,z,.094,.05,2.45,0xeaa366,cedar);
++    box(x+.166+i*.014,.549+i*.09,z,.05,.08,2.45,0xe1a06b,cedar,-.155);
++  }
++}
++
++function hanging(b,x,y,z,w,h,material) {
++  for(const s of [-1,1]) {
++    b.box(x+s*w*.37,(y+3.72+h/2)/2,z,.036,3.72-y-h/2,.036,dark);
++    b.face(x,y,z+s*.091,w,h,material,s===1?0:Math.PI);
++  }
++  b.box(x,y,z,w+.074,h+.075,.18,dark,undefined,0,null,true);
++  b.box(x,y+h/2+.046,z,w+.08,.029,.192,silver,b.alloy);
++}
++
++function stationClock(scene,b,x,z,material) {
++  const body=new THREE.Mesh(new THREE.CylinderGeometry(.352,.352,.16,48).rotateX(halfTurn),b.alloy);
++  body.position.set(x,2.84,z);
++  body.receiveShadow=body.castShadow=true;
++  scene.add(body);
++  b.box(x,3.43,z,.048,.6,.048,dark);
++  for(const side of [-1,1]) b.face(x,2.84,z+side*.081,.68,.68,material,side>0?0:Math.PI);
++}
++
++function cabinet(b,x,z,color,sign) {
++  const {box,face,alloy}=b;
++  box(x,.07,z,.7,.14,1.24,dark);
++  box(x,.97,z,.65,1.74,1.17,color);
++  box(x,1.855,z,.69,.052,1.224,iron,alloy);
++  box(x-.33,.972,z,.03,1.665,1.122,iron);
++  box(x-.352,.978,z,.023,1.64,1.10,color);
++  box(x-.375,1,z-.41,.044,.22,.048,silver,alloy);
++  for(let i=0;i<10;i++) box(x-.367,.225+i*.016,z,.015,.009,.66,dark);
++  for(const dy of [.34,1.56]) box(x-.365,dy,z+.54,.044,.086,.037,iron,alloy);
++  face(x-.365,1.42,z,.21,.12,sign,-halfTurn);
++}
++
++function caseDisplay(b,x,z,map) {
++  for(const side of [-1,1]){
++    b.box(x,.94,z+side*.84,.093,1.88,.093,iron);
++    b.box(x,.04,z+side*.84,.41,.08,.176,dark);
++    b.face(x+side*.072,1.37,z,1.59,1.19,map,halfTurn*side);
++  }
++  b.box(x,1.37,z,.14,1.31,1.74,dark);
++  b.box(x,2.04,z,.18,.055,1.85,frame,b.alloy);
++}
++
++function platformGates(b,signs,doors,train,contact) {
++  const {box,face,glass,alloy,lamp,rubber}=b;
++  // The existing train-side collision plane is at -3.325 m before
++  // player clearance. Gate hardware stays behind that plane.
++  const x=-3.382;
++  const entrances=doors.entrances.map(door=>({car:door.car,z:train.position.z+door.z,door}))
++    .sort((a,b)=>a.z-b.z);
++  for(const [index,{z,car,door}] of entrances.entries()) {
++    const leaves=[];
++    for(const side of [-1,1]) {
++      const p=z+side*1.172;
++      box(x,.575,p,.106,1.124,.52,ivory);
++      box(x,.069,p,.112,.092,.56,dark,rubber);
++      box(x,1.146,p,.116,.065,.57,silver,alloy);
++      box(x,.957,p,.112,.117,.52,teal);
++      box(x,.58,p-side*.23,.115,1.11,.058,black,rubber);
++      box(x+.048,1.138,p,.022,.042,.175,black);
++      box(x+.06,1.14,p,.009,.017,.138,0x97ffd3,lamp);
++      box(x+.055,.6,p,.009,.041,.042,dark,alloy);
++      for(let j=0;j<8;j++) box(x+.056,.156+.014*j,p,.009,.007,.21,iron);
++      if(side===1) face(x+.06,.956,p,.32,.12,signs.cars[car-1],halfTurn);
++      contact(x,p,.12,.5);
++      const motion={side,parts:[]};
++      leaves.push(motion);
++      const leafZ=z+side*.456;
++      box(x,.579,leafZ,.022,.75,.86,0x749aa6,glass,0,motion);
++      for(const h of [.15,1.015]) {
++        box(x,h,leafZ,.074,.14,.912,ivory,undefined,0,motion);
++        box(x,h,leafZ,.076,.057,.912,teal,undefined,0,motion);
++      }
++      box(x,.57,z+side*.021,.055,.9,.041,black,rubber,0,motion);
++      box(x,.57,z+side*.052,.048,.87,.024,0xffbb47,undefined,0,motion);
++      box(x,.57,z+side*.879,.05,.87,.044,silver,alloy,0,motion);
++    }
++    door.placeGate=amount=>{
++      for (const {side,parts} of leaves) for (const {mesh,i,matrix,z} of parts) {
++        matrix.elements[14]=z+side*amount*.86;
++        mesh.setMatrixAt(i,matrix);
++        mesh.instanceMatrix.needsUpdate=true;
++      }
++    };
++    const start=z+1.43, end=entrances[index+1] ? entrances[index+1].z-1.43 : 18;
++    const len=end-start, mid=(start+end)/2;
++    box(x,.112,mid,.086,.113,len,ivory);
++    box(x,1,mid,.092,.22,len,ivory);
++    box(x,1.116,mid,.098,.03,len,iron,alloy);
++    box(x,.983,mid,.098,.076,len,teal);
++    box(x,.918,mid,.099,.012,len,teal);
++    box(x,.53,mid,.025,.74,len,0x7eabba,glass);
++    for(const side of [-1,1]) box(x,.53,mid+side*(len/2-.04),.072,.74,.049,silver,alloy);
++    // Queue lines and painted boarding direction on the platform.
++    for(const s of [-1,1]) {
++      box(-1.92,.003,z+s*.79,.92,.004,.03,ivory);
++      box(-1.38,.003,z+s*.79,.067,.004,.03,ivory);
++    }
++    box(-2.29,.003,z,.215,.004,.65,red);
++    face(-2.29,.006,z,.59,.205,signs.cars[car-1],halfTurn,-halfTurn);
++  }
++  // The fixed section ahead of the cab sits outboard of the walking limit.
++  for(let z=18;z<30;z+=2) {
++    box(-3.55,.45,z+.13,.096,.9,.26,ivory,undefined,0,null,true);
++    box(-3.55,.91,z+.13,.101,.037,.263,silver,alloy);
++    box(-3.55,.064,z+.13,.102,.128,.27,iron,alloy);
++    box(-3.5,.73,z+.13,.015,.156,.051,black);
++    box(-3.50,.48,z+.13,.012,.16,.256,teal);
++    box(-3.491,.73,z+.13,.009,.14,.036,0x8cffce,lamp);
++    box(-3.55,.48,z+1.13,.03,.702,1.74,0x92b7c7,glass);
++    for(const h of [.12,.84]) box(-3.55,h,z+1.13,.09,.084,1.74,silver,alloy);
++  }
++  box(-3.025,.002,0,.044,.004,60,iron,rubber);
++  for(let z=-29.96;z<30;z+=.1) box(-3.025,.005,z,.04,.004,.014,black,rubber);
++}
++
++export function architecture(scene,doors,train,shelter,contact) {
++  const b=builder(scene,finishes());
++  const {box,face,alloy}=b;
++  const signs=stationSigns();
++  const poster=posters();
++  function solid(x,z,w,d) {
++    const bounds=new THREE.Mesh(new THREE.BoxGeometry(w,1,d));
++    bounds.position.set(x,.5,z);
++    bounds.updateMatrixWorld();
++    shelter.solids.push(bounds);
++    contact(x,z,w,d);
++  }
++  canopy(b,signs,solid);
++  for(const z of [-18.5,5.5]) hanging(b,-1.02,2.82,z,2.73,.68,signs.departures);
++  for(const z of [-24.5,-6.5,22.5]) {
++    hanging(b,1.46,2.83,z,2.34,.658,signs.name);
++    stationClock(scene,b,-.206,z,signs.clock);
++  }
++  for(const z of [-25.96,-13.95,4.02,21.98]) {
++    bench(b,2.21,z);
++    solid(2.21,z,.61,2.47);
++  }
++  caseDisplay(b,1.34,-7.86,poster);
++  solid(1.34,-7.86,.29,1.89);
++  for(const [z,color] of [[-20,ivory],[-18.71,0x28747c],[9.6,teal]]) {
++    cabinet(b,1.34,z,color,signs.danger);
++    solid(1.34,z,.75,1.25);
++  }
++  platformGates(b,signs,doors,train,contact);
++  for(const x of [-5.81,-4.29]) {
++    box(x,-1.04,0,.154,.046,106,iron,alloy);
++    box(x,-.965,0,.066,.135,106,0x896049,alloy);
++    box(x,-.899,0,.105,.056,106,silver,alloy);
++    for(let z=-39;z<40;z+=.65) box(x,-1.046,z,.35,.064,.114,iron,alloy);
++  }
++  createBay(scene,b,solid);
++  b.flush();
++}
+diff --git a/src/bay.js b/src/bay.js
+new file mode 100644
+index 0000000..cc26fd1
+--- /dev/null
++++ b/src/bay.js
+@@ -0,0 +1,132 @@
++import * as THREE from 'three';
++import { randomSource } from './coast.js';
++import { lighthouse, leafClusters } from './scenery.js';
++
++// The hillside, planting and small craft are local to the station. They
++// leave the scene together when the player passes into the next stretch.
++export function createBay(scene,b,solid) {
++  const {box,alloy}=b;
++  const random=randomSource(906);
++  const foliage=[],flowers=[],rocks=[];
++  const planter=(x,z)=>{
++    solid(x,z,.66,.68);
++    box(x,.057,z,.602,.114,.61,0x68625b);
++    box(x,.27,z,.66,.402,.68,0xbeb5a2);
++    box(x,.463,z,.69,.04,.704,0xd2cbbe);
++    box(x,.476,z,.60,.015,.616,0x524430);
++    for(let i=0;i<10;i++){
++      const a=i*2.4, r=.32*Math.sqrt(i/10);
++      const px=x+Math.sin(a)*r, pz=z+Math.cos(a)*r;
++      const h=.94-.38*r+random()*.21;
++      foliage.push([px,h-.22,pz,.40,0x677e45]);
++      flowers.push([px,h,pz,.13+random()*.05,i%2?0xa499e3:0x7da2ef]);
++    }
++  };
++  for(const z of [-24.27,-12.24,5.72,20.27,23.70,26.82]) planter(2.21,z);
++
++  // Terraced houses, deep eaves, wooden window grids and slate ridge caps.
++  box(-18.65,-.62,0,20,4.62,105,0x908d81);
++  for(let z=-51;z<51;z+=2) {
++    box(-8.63,.22,z,.036,2.91,1.983,random()>.5?0xaba99d:0xa1a094);
++    for(const y of [.26,1.27]) for(const side of [-1,1])
++      box(-8.601,y,z+side*.71,.019,.043,.043,0x5a544e);
++  }
++  box(-8.64,1.74,0,.26,.15,105,0xbdc0b6);
++  for(let z=-50;z<=50;z+=2) {
++    box(-8.64,2.29,z,.044,1.09,.044,0x464d50);
++
++    foliage.push([-9.54,1.82,z,.5+random()*.46,0x687443]);
++  }
++  for(let z=-50;z<=50;z+=.15) box(-8.64,2.35,z,.012,.87,.012,0x5b6264);
++  for(const h of [1.92,2.28,2.82]) box(-8.64,h,0,.044,.04,106,0x595f61);
++  for(let row=0;row<3;row++) {
++    const x=-15-row*9, floor=1.64+row*4.3;
++    box(x-2,floor-6,0,11,12,108,0x76746b);
++    for(let i=-5;i<=5;i++) {
++      const z=i*9.1+random()*1.4;
++      const levels=random()>.45?2:1;
++      const color=[0xe4d3b9,0x988474,0xeae3d3,0xafa99d][Math.floor(random()*4)];
++      const tile=random()>.7 ? 0x785344 : 0x414c52;
++      box(x,floor+levels*1.42,z,6,levels*2.84,6.32,color);
++      for(const side of [-1,1]) {
++        box(x+side*1.76,floor+levels*2.84+.36,z,3.77,.17,7.46,tile,undefined,-side*.35);
++        for(let j=0;j<levels;j++) {
++          const y=floor+1.49+j*2.84, p=z+side*1.44;
++          box(x+3.04,y,p,.078,1.67,2.12,0x554738);
++          box(x+3.088,y,p,.027,1.55,2.05,0x456071,alloy);
++          for(const d of [-.52,0,.52]) box(x+3.11,y,p+d,.044,1.56,.048,0x756352);
++          box(x+3.23,y+.942,p,.6,.084,2.45,tile,undefined,-.16);
++          box(x+3.2,y-.873,p,.59,.085,2.44,0x675950);
++        }
++      }
++      box(x,floor+levels*2.84+1.04,z,.284,.221,7.51,tile);
++      for(let j=0;j<4;j++) {
++        const h=random()*2.4+1.3;
++        foliage.push([x+random()*3.5,floor+h*.56,z+3.7+random(),h,0x587047]);
++      }
++    }
++  }
++  // The tunnel entrances disappear into wooded headlands.
++  for(const s of [-1,1]) for(let j=0;j<94;j++) {
++    const x=-24+random()*34, z=s*(50+random()*14);
++    const r=3+random()*7;
++    // Keep the entire bore clear, including the hidden stretch where
++    // the train switches between station and seaside coordinates.
++    const crown=Math.abs(x+5.05)<r+2.5 ? 6.12+r : 0;
++    rocks.push([x,crown,z,r,0x72695d]);
++    foliage.push([x,crown+r*.88,z,r*.96,0x516a40]);
++  }
++  for(let i=0;i<183;i++){
++    const a=i*2.4,r=Math.sqrt(random());
++    const x=47+Math.cos(a)*9*r, z=-35+Math.sin(a)*6*r;
++    rocks.push([x,-2.4,z,(1.78+3.6*(1-r))*(.76+random()*.44),0x676464]);
++    if(r<.77) foliage.push([x,2.63-3.41*r,z,1.33+random(),0x688044]);
++  }
++  lighthouse(scene,47,-35,.72,2.64);
++  // Small moored fishing boats, with wheelhouses and aerials above the swell.
++  for(const [x,z] of [[38,-18],[54,16],[78,6],[42,42]]) {
++    box(x,-2.46,z,1.43,.57,4.76,0xf9f5df,undefined,0,null,true);
++    box(x,-2.42,z,1.44,.15,4.68,0x255367);
++    box(x,-1.75,z+.37,1.16,.86,1.36,0xfaf6ee);
++    box(x,-1.57,z+.37,1.19,.3,1.38,0x364d56);
++    box(x,-1.31,z+.37,1.26,.086,1.5,0xd4dcd7);
++    box(x,.04,z-.52,.046,3.98,.046,0x544b42);
++    box(x,1.53,z-.52,1.49,.052,.05,0x544b42);
++    box(x,-2.03,z-1.63,1.14,.05,.05,0xeae4d5);
++    for(const side of [-1,1]) {
++      box(x+.56*side,-2.13,z-1.63,.055,.44,.055,0x494444);
++      box(x+.48*side,-1.67,z+1.33,.094,.98,.087,0xe0dacf);
++    }
++    box(x,-1.15,z+.81,.42,.22,.23,0xb14a22);
++  }
++  function instances(items,geometry,material,shadows) {
++    const mesh=new THREE.InstancedMesh(geometry,material,items.length);
++    const item=new THREE.Object3D(),rgb=new THREE.Color();
++    items.forEach(([x,y,z,r,color],i)=>{
++      item.position.set(x,y,z);
++      item.rotation.y=random()*Math.PI;
++      item.scale.setScalar(r);
++      item.updateMatrix();
++      mesh.setMatrixAt(i,item.matrix);
++      mesh.setColorAt(i,rgb.set(color).multiplyScalar(.75+.43*random()));
++    });
++    mesh.castShadow=mesh.receiveShadow=shadows;
++    scene.add(mesh);
++  }
++  instances(rocks,new THREE.IcosahedronGeometry(1,1),new THREE.MeshLambertMaterial({flatShading:true}),false);
++  const leaves=leafClusters();
++  leaves.color.set(0xe6ecd6);
++  for(let k=0;k<240;k++){
++    const z=random()*104-52;
++    const x=-20-random()*12;
++    foliage.push([x,9+random()*7,z,2+random()*4.4,0x627a43]);
++  }
++  for(const rot of [0,Math.PI/2,Math.PI/4])
++    instances(foliage,new THREE.PlaneGeometry(1.94,1.46).rotateX(.23).rotateY(rot),leaves,false);
++  const petals=[];
++  for(const [x,y,z,r,color] of flowers) for(let i=0;i<24;i++){
++    const a=i*2.4, h=i/24, d=Math.sqrt(1-h*h)*r;
++    petals.push([x+d*Math.cos(a),y+r*h,z+d*Math.sin(a),.043,color]);
++  }
++  instances(petals,new THREE.IcosahedronGeometry(1,0),new THREE.MeshLambertMaterial({emissive:0x231c33}),true);
++}
+diff --git a/src/coast.js b/src/coast.js
+index 4497bed..743d66f 100644
+--- a/src/coast.js
++++ b/src/coast.js
+@@ -1,5 +1,4 @@
+ import * as THREE from 'three';
+-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+ 
+ // A repeatable noise field shared by the cloud layers and the wave normals.
+ export function randomSource(seed) {
+@@ -84,7 +83,13 @@ const skyColor = `
+     float shafts = texture2D(noiseMap,normalize(ray-sun+.00001).zy*.34).r;
+     color += bay * vec3(.23,.156,.043)*shafts*exp(-3.8*d);
+     color += daylight.z * vec3(.48,.32,.18);
+-    float radius = mix(.066,.049,bay);
++    if (bay < .5) {
++      vec3 air = mix(vec3(.98,.844,.704), vec3(.31,.55,.80), smoothstep(.0,.39,h));
++      vec3 vapor = mix(vec3(.82,.82,.82), vec3(1.,.98,.92), edge);
++      color = mix(air,vapor,cover*.61) + vec3(.5,.31,.18)*light*.39;
++      color += vec3(1.,.84,.60)*exp(-18.*d);
++    }
++    float radius = mix(.021,.049,bay);
+     return mix(color,vec3(1.,1.,.95),1.-smoothstep(radius-.002,radius+.002,d));
+   }`;
+ 
+@@ -131,16 +136,16 @@ const seaColor = `
+     if (daylight.y < .5) {
+       // Cool, translucent shallows, then sky colour at grazing angles.
+       water = mix(vec3(.13,.26,.39),vec3(.29,.47,.60),slope);
+-      water += vec3(.12,.025,.11)*smoothstep(4.,22.,dist);
+-      water = mix(water,vec3(.69,.46,.59),smoothstep(13.,133.,dist));
+-      water = mix(water,vec3(.94,.56,.54),.54*smoothstep(110.,365.,dist));
+-      water = mix(water,vec3(.36,.28,.48),.55*shade*step(.0,horizon.x)*smoothstep(.0,.08,ridge));
+-      water += vec3(.32,.13,.075)*light + vec3(.20,.16,.105)*glint;
++      water += vec3(.025,.066,.07)*smoothstep(4.,22.,dist);
++      water = mix(water,vec3(.40,.58,.73),smoothstep(13.,133.,dist));
++      water = mix(water,vec3(.88,.82,.70),.54*smoothstep(110.,365.,dist));
++      water = mix(water,vec3(.29,.43,.51),.55*shade*step(.0,horizon.x)*smoothstep(.0,.08,ridge));
++      water += vec3(.29,.21,.16)*light + vec3(.20,.16,.105)*glint;
+ 
+       // A broad apricot reflection with a narrower broken path of gold below the sun.
+       float path = exp((facing-1.)*118.);
+-      water += vec3(.46,.21,.022)*glow*(.24+slope);
+-      water += vec3(.89,.62,.23)*path*(.08+1.2*smoothstep(.48,.75,ripple));
++      water += vec3(.125,.085,.056)*glow*(.24+slope);
++      water += vec3(.89,.62,.23)*path*(.08+1.2*smoothstep(.53,.72,ripple+.046*sin(dot(p,vec2(2.,-3.))+seconds*1.7)));
+     } else {
+       // Violet troughs and broken metallic highlights. Filter the distant
+       // glitter into a steady glow as wavelengths become subpixel.
+@@ -267,10 +272,10 @@ function atmosphere(scene, sun, rockMap, skyline) {
+   };
+ }
+ 
+-export function headland(scene, start, end, radius, height, color, random, profile, skyline) {
++export function headland(scene, start, end, radius, height, color, random, profile, skyline, hazeColor=0xffaea0) {
+   const points = [], faces = [], colors = [];
+   const ridgeColor = new THREE.Color(color);
+-  const haze = ridgeColor.clone().lerp(new THREE.Color(0xffaea0), radius>200 ? .46 : .33);
++  const haze = ridgeColor.clone().lerp(new THREE.Color(hazeColor), radius>200 ? .46 : .33);
+   let variation = 0;
+   for (let i = 0; i <= 160; i++) {
+     const t = i / 160, angle = start + t * (end - start);
+@@ -309,120 +314,79 @@ export function headland(scene, start, end, radius, height, color, random, profi
+ }
+ 
+ export function createCoast(scene, station) {
+-  const sun = new THREE.Vector3(.106, .204, -1).normalize();
++  const sun = new THREE.Vector3(1, .586, -.78).normalize();
+   const rockMap = shoals(station, randomSource(402));
+   const skyline = new Uint8Array(384);
+-  coastalPlants(station, randomSource(248));
++
+   const random = randomSource(107);
+   const headlands = new THREE.Group();
+   station.add(headlands);
+-  headland(headlands, -.94, .017, 131, 14, 0xad7990, random);
+-  headland(headlands, .37, .84, 193, 15, 0xb77991, random,
+-    [0,.07,.16,.39,.35,.5,.66,.85,.97,.96,.72,.51,.39,.21,.13,.05,0], skyline);
+-  headland(headlands, 1.16, 1.79, 193, 22, 0x966d90, random,
+-    [0,.19,.24,.36,.63,.71,.63,.8,.98,.91,.78,.52,.46,.52,.58,.32,.16,.14,.05,0], skyline);
+-  headland(headlands, 2.3, 6.19, 92, 17, 0x806888, random);
++  headland(headlands, -.94, .017, 131, 14, 0xa4b3b5, random);
++  headland(headlands, .11, 1.69, 219, 38, 0x8094a3, random,
++    [0,.07,.16,.39,.35,.5,.66,.85,.97,.96,.72,.51,.39,.21,.13,.05,0], skyline, 0xd6d5ce);
++  headland(headlands, 1.04, 2.69, 193, 25, 0x7e939d, random,
++    [0,.19,.24,.36,.63,.71,.63,.8,.98,.91,.78,.52,.46,.52,.58,.32,.16,.14,.05,0], skyline, 0xd6d5ce);
++  headland(headlands, 2.3, 6.19, 92, 17, 0x87999a, random);
+ 
+   // Overlapping ridges at different distances leave stretches of open horizon.
+-  headland(headlands, .58, .96, 128, 6, 0x785c81, random,
+-    [0,.1,.19,.24,.57,.91,1,.91,.54,.49,.28,.37,.2,.06,0], skyline);
+-  headland(headlands, 1.36, 1.86, 128, 9, 0x5b507a, random,
+-    [0,.13,.24,.44,.47,.64,.87,.93,.74,.83,.7,.4,.28,.31,.22,.12,.05,0], skyline);
+-  headland(headlands, 2.03, 2.23, 128, 5, 0x796087, random,
+-    [0,.11,.22,.35,.74,1,.78,.47,.43,.23,.14,0], skyline);
++  headland(headlands, .32, .92, 128, 12, 0x57787b, random,
++    [0,.1,.19,.24,.57,.91,1,.91,.54,.49,.28,.37,.2,.06,0], skyline, 0xd6d5ce);
++  headland(headlands, 1.36, 1.86, 128, 9, 0x546f78, random,
++    [0,.13,.24,.44,.47,.64,.87,.93,.74,.83,.7,.4,.28,.31,.22,.12,.05,0], skyline, 0xd6d5ce);
++  headland(headlands, 2.03, 2.23, 128, 5, 0x648488, random,
++    [0,.11,.22,.35,.74,1,.78,.47,.43,.23,.14,0], skyline, 0xd6d5ce);
+ 
++  // Interpolate empty bins between angular samples so the reflection is
++  // continuous where the far mountains cover a wide part of the bay.
++  for (let i=1;i<skyline.length-1;i++) {
++    if (skyline[i]) continue;
++    let end=i;
++    while (end<skyline.length && !skyline[end]) end++;
++    if (end-i<=4 && end<skyline.length) {
++      for(let k=i;k<end;k++) skyline[k]=THREE.MathUtils.lerp(
++        skyline[i-1],skyline[end],(k-i+1)/(end-i+1));
++    }
++    i=end;
++  }
+   const sky = atmosphere(scene, sun, rockMap, linearMap(skyline,skyline.length,1));
+-  scene.fog = new THREE.FogExp2(0xffb093, .017);
+-  scene.add(new THREE.HemisphereLight(0xffe2ff, 0xbfb5f0, 1.25));
+-  const sunset = new THREE.DirectionalLight(0xffb566, 6.3);
+-  sunset.target.position.set(0, 1, 10);
++  scene.fog = new THREE.FogExp2(0xd8d9d4, .013);
++  const bounce = new THREE.HemisphereLight(0xcbd9ef, 0xe4cfb6, 1.55);
++  scene.add(bounce);
++  const sunset = new THREE.DirectionalLight(0xffddb3, 5.22);
++  sunset.target.position.set(0, 1, 0);
+   // Light from the seaward limb of the low sun.
+   sunset.position.copy(sunset.target.position).addScaledVector(sun, 80);
+-  sunset.position.x += 4.8;
++
+   sunset.castShadow = true;
+   const shadow = sunset.shadow;
+-  Object.assign(shadow.camera, { left: -18, right: 18, bottom: -10, top: 10, near: 10, far: 140 });
++  // Align the long shadow-map axis with the platform projected onto the light plane.
++  shadow.camera.up.set(-sun.y,sun.x,0).normalize();
++  Object.assign(shadow.camera, { left: -35, right: 35, bottom: -9, top: 9, near: 43, far: 117 });
+   shadow.camera.updateProjectionMatrix();
+-  shadow.mapSize.set(2048, 1024);
+-  shadow.bias = -.00009;
+-  shadow.normalBias = .015;
+-  shadow.radius = 2;
++  shadow.mapSize.set(4096, 1024);
++  shadow.bias = -.000035;
++  shadow.normalBias = .009;
++  shadow.radius = 1.08;
+   scene.add(sunset, sunset.target);
+-  return { ...sky, headlands };
+-}
++  const dayFog=scene.fog.color.clone(), eveningFog=new THREE.Color(0xffb093);
++  let atSea = false;
++  return { ...sky, headlands, setSeaView(coast, tunnelDepth) {
++    sky.setSeaView(coast);
++    const evening=coast ? 1 : THREE.MathUtils.smoothstep(tunnelDepth,0,12);
++    scene.fog.color.lerpColors(dayFog,eveningFog,evening);
++    scene.fog.density=.013+.004*evening;
++    if (atSea === !!coast) return;
++    atSea = !!coast;
++    bounce.color.set(atSea ? 0xffe2ff : 0xcbd9ef);
++    bounce.groundColor.set(atSea ? 0xbfb5f0 : 0xe4cfb6);
++    bounce.intensity = atSea ? 1.25 : 1.55;
++    sunset.color.set(atSea ? 0xffb566 : 0xffddb3);
++    sunset.intensity = atSea ? 6.3 : 5.22;
++    sunset.position.copy(sunset.target.position).addScaledVector(
++      atSea ? new THREE.Vector3(.106,.204,-1).normalize() : sun, 80);
++    if (atSea) sunset.position.x += 4.8;
++  }};
+ 
+-// Low planting outside the railing, plus the shrubs along the track retaining wall.
+-function coastalPlants(scene, random) {
+-  const flowers = [], shrubs = [];
+-  const petals = [0xeb8ab2, 0xb98ada, 0x9583dc, 0xf8b7ce];
+-  function bank(x, y, z, radius, flowering) {
+-    shrubs.push([x, y, z, radius, 0x3c5237]);
+-    if (!flowering) return;
+-    for (let i = 0; i < 6; i++) {
+-      const angle = random()*6.28, r = random()*.78;
+-      const cx = x+Math.sin(angle)*r*radius, cz = z+Math.cos(angle)*r*radius;
+-      const cy = y+(.83-r*r*.32)*radius;
+-      flowers.push([cx, cy, cz, 1, petals[Math.floor(random()*4)]]);
+-    }
+-  }
+-  for (let z=-24; z<34; z+=1.32) {
+-    bank(-9.17,1,z,.54+random()*.49,false);
+-    if (z > 2 && z < 34) bank(-10.55,1.55,z,1.5+random()*1.36,false);
+-    if (z<12 || (z>19.5 && z<30)) bank(4.02,-.18,z,.35+random()*.33,z>18);
+-  }
+-  for (let z=13; z<33; z+=.83) {
+-    bank(-8.42,1.09,z,.39+random()*.16,true);
+-    bank(-8.29,-1.15,z,.34+random()*.26,false);
+-  }
+-  for (let z=12.6; z<19.6; z+=.54) bank(8.03,-.14,z,.33+random()*.18,z>18);
+-  for (const z of [12.26,19.75]) {
+-    for (let x=4; x<7.9; x+=.74) bank(x,-.14,z,.36+random()*.19,z>19);
+-  }
+-  // Reuse complete sprays and flower heads across the planted edges.
+-  const leaves = [], florets = [];
+-  for (let i = 0; i < 22; i++) {
+-    const angle = random()*6.28, height = random();
+-    const r = Math.sqrt(1-height*height);
+-    const leaf = new THREE.BufferGeometry();
+-    leaf.setAttribute('position', new THREE.Float32BufferAttribute([
+-      0,0,-.23, -.135,.04,0, 0,-.014,0, .135,.04,0, 0,.11,.23,
+-    ], 3));
+-    leaf.setIndex([0,1,2, 2,1,4, 0,2,3, 2,4,3]);
+-    leaf.computeVertexNormals();
+-    leaf.rotateX(-random()*.89).rotateY(angle);
+-    leaf.translate(Math.sin(angle)*r, height*.74, Math.cos(angle)*r);
+-    leaves.push(leaf);
+-  }
+-  for (let i = 0; i < 6; i++) {
+-    const t = i*2.4, h = i*.25-.35, d = Math.sqrt(1-h*h)*.104;
+-    const bud = new THREE.OctahedronGeometry(.099);
+-    bud.rotateY(t).translate(d*Math.sin(t), h*.1, d*Math.cos(t));
+-    florets.push(bud);
+-  }
+-  function plant(list, geometry, foliage = false) {
+-    const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshLambertMaterial({
+-      side: foliage ? THREE.DoubleSide : THREE.FrontSide,
+-      emissive: list === flowers ? 0x391428 : 0x0f0c08,
+-    }), list.length);
+-    const item = new THREE.Object3D();
+-    list.forEach(([x,y,z,size,color], i) => {
+-      item.position.set(x,y,z);
+-      item.scale.setScalar(size);
+-      item.rotation.y = random()*6.28;
+-      item.updateMatrix();
+-      mesh.setMatrixAt(i,item.matrix);
+-      mesh.setColorAt(i,new THREE.Color(foliage ? (i%2 ? 0x788932 : 0x617736) : color));
+-    });
+-    mesh.receiveShadow = true;
+-    mesh.castShadow = list !== flowers;
+-    scene.add(mesh);
+-  }
+-  const small = shrubs.filter(([, , , radius]) => radius < 1.5);
+-  const tall = shrubs.filter(([, , , radius]) => radius >= 1.5);
+-  plant(tall, new THREE.IcosahedronGeometry(1,1).scale(1,.8,1));
+-  plant(small, new THREE.IcosahedronGeometry(1,0).scale(1,.73,1));
+-  plant(small, mergeGeometries(leaves), true);
+-  plant(flowers, mergeGeometries(florets));
+ }
+ 
+ function shoals(scene, random) {
+diff --git a/src/doors.js b/src/doors.js
+index 00101e1..a087dde 100644
+--- a/src/doors.js
++++ b/src/doors.js
+@@ -29,6 +29,7 @@ export function createDoorways(scene, train, carCenters, offsets, template, inte
+     glow.rotation.set(-Math.PI/2, 0, Math.PI/2);
+     glow.position.set(train.position.x+1.6+1.7, .024, train.position.z+z);
+     scene.add(glow);
++    const door = { z, car, open:false, progress:0, place };
+     function place(progress) {
+       const amount = THREE.MathUtils.smoothstep(progress, 0, 1);
+       for (let i = 0; i < 2; i++) {
+@@ -39,16 +40,18 @@ export function createDoorways(scene, train, carCenters, offsets, template, inte
+           batch.instanceMatrix.needsUpdate = true;
+         }
+       }
++      door.placeGate?.(amount);
+       glow.visible = progress > 0;
+       glow.material.opacity = amount;
+     }
+     place(0);
+-    return { z, car, open: false, progress: 0, place };
++    return door;
+   });
+ 
+   interior.visible = false;
+   return {
+     carCenters,
++    gatesMoved: false,
+     entrances: doors,
+     closeAll() {
+       for (const door of doors) door.open = false;
+@@ -68,6 +71,7 @@ export function createDoorways(scene, train, carCenters, offsets, template, inte
+         const step = (door.open ? 1 : -1) * seconds / 1.15;
+         door.progress = THREE.MathUtils.clamp(door.progress+step, 0, 1);
+         door.place(door.progress);
++        this.gatesMoved = true;
+       }
+       // Draw the shared cabin through any open entrance, or from inside
+       // even when a passenger has closed all the doors.
+diff --git a/src/main.js b/src/main.js
+index 05b9065..1a49004 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -4,7 +4,7 @@ import { cabin } from './carriage.js';
+ import { createStation } from './station.js';
+ 
+ const scene = new THREE.Scene();
+-const camera = new THREE.PerspectiveCamera(64, 1, 0.1, 600);
++const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 600);
+ camera.position.set(-1.22, 1.54, 28.45); // The original player's eye height.
+ camera.rotation.order = 'YXZ'; // Turn around world up before looking up or down.
+ 
+@@ -14,7 +14,11 @@ const renderer = new THREE.WebGLRenderer({
+   antialias: true,
+ });
+ 
+-// Cache the sunset shadows except while the train moves.
++// Tone-map the lit platform. The ride shaders supply their own display colors.
++renderer.toneMapping = THREE.NeutralToneMapping;
++renderer.toneMappingExposure = 1.06;
++
++// Refresh static shadows only for movement on the platform tracks.
+ renderer.shadowMap.enabled = true;
+ renderer.shadowMap.type = THREE.PCFShadowMap;
+ renderer.shadowMap.autoUpdate = false;
+@@ -49,6 +53,11 @@ function tuneResolution(seconds) {
+ }
+ 
+ const { platform, train, shelter, doors, route } = createStation(scene);
++// The cabin and tunnel use hand-authored display-space illumination.
++// Keep the shader variant constant across both hidden origin changes.
++scene.traverse(object => {
++  if (object.material?.isMeshBasicMaterial) object.material.toneMapped = false;
++});
+ 
+ // Leave room for the player's body on both sides of each boundary.
+ const radius = 0.4;
+@@ -497,9 +506,19 @@ function frame(time) {
+     if (previousCar !== carNumber()) showInput();
+   }
+ 
++  const targetFov = passenger ? 64 : 62;
++  if (camera.fov !== targetFov) {
++    camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 7, seconds);
++    if (Math.abs(camera.fov - targetFov) < .01) camera.fov = targetFov;
++    camera.updateProjectionMatrix();
++  }
+   updateSeat(seconds);
+   if (passenger && trainState !== 'riding') placePassengerCamera();
+   const nextDoor = updateTrain(seconds);
++  if (doors.gatesMoved) {
++    renderer.shadowMap.needsUpdate = true;
++    doors.gatesMoved = false;
++  }
+   const canSit = !nextDoor && adjacentSeat();
+   seatHint.hidden = !seat && !canSit;
+   const action = seat?.seated ? 'Stand' : 'Sit by window';
+@@ -533,6 +552,8 @@ function frame(time) {
+ // Optional local preview link. Use the normal seat and aisle so F, T and
+ // walking work exactly as they do after boarding through the platform doors.
+ if (location.hash === '#window') {
++  camera.fov = 64;
++  camera.updateProjectionMatrix();
+   passenger = new THREE.Vector3(0, 1.54, centers[0] + cabin.bayCenter - cabin.seatPitch);
+   camera.rotation.y = -Math.PI/2 - .082;
+   camera.rotation.x = .036;
+@@ -542,4 +563,20 @@ if (location.hash === '#window') {
+   showInput();
+ }
+ 
++// View down the platform during the same automated round trip as T.
++if (location.hash === '#platform') {
++  camera.position.set(-1.14,1.54,17.35);
++  camera.rotation.x = -.165;
++  trainState='closing';
++  trip.hidden=false;
++  updateTrain(0);
++  updateTrain(12);
++  showInput();
++}
++
++if (location.hash === '#bay') {
++  camera.rotation.y = -.235;
++  camera.rotation.x = -.038;
++}
++
+ renderer.setAnimationLoop(frame);
+diff --git a/src/materials.js b/src/materials.js
+index 7820624..c765fbc 100644
+--- a/src/materials.js
++++ b/src/materials.js
+@@ -40,30 +40,28 @@ function grain(stretch) {
+   return map;
+ }
+ 
+-const aggregate = grain(1);
++export const aggregate = grain(1);
+ const grainMap = grain(17);
+ 
+ export function concrete(width, length) {
+   const map = aggregate.clone();
++  map.anisotropy = 8;
+   map.repeat.set(width / 2, length / 2);
+-  return new THREE.MeshPhongMaterial({
+-    color: 0xb4a7a4, map, bumpMap: map, bumpScale: .026, specular: 0x86686a, shininess: 31,
++  return new THREE.MeshStandardMaterial({
++    color: 0xb7b5ad, map, bumpMap: map, bumpScale: .003, roughness: .84,
+   });
+ }
+ 
+-export const steel = new THREE.MeshPhongMaterial({
+-  color: 0x524e58, specular: 0x9691a3, shininess: 55, map: aggregate,
++export const steel = new THREE.MeshStandardMaterial({
++  color: 0x6b7679, metalness: .31, roughness: .46, map: aggregate,
+ });
+-export const edge = new THREE.MeshPhongMaterial({
+-  color: 0x958987, specular: 0xd3bcb5, shininess: 70, map: aggregate,
++export const edge = new THREE.MeshStandardMaterial({
++  color: 0xaeb4b5, metalness: .4, roughness: .33, map: aggregate,
+ });
+-export const wood = new THREE.MeshPhongMaterial({
+-  color: 0xe79a59, map: grainMap, specular: 0x624132, shininess: 30,
++export const wood = new THREE.MeshStandardMaterial({
++  color: 0xfff9ee, map: grainMap, roughness: .62,
+ });
+ export const bulb = new THREE.MeshBasicMaterial({ color: 0xfff3bc });
+-export const paving = new THREE.MeshPhongMaterial({ color: 0xffb526, map: aggregate });
+-export const ridge = new THREE.MeshPhongMaterial({ color: 0xffcb47, map: aggregate });
+-
+ const halo = canvasTexture(128, 128, paint => {
+   const light = paint.createRadialGradient(64, 64, 0, 64, 64, 64);
+   light.addColorStop(0, '#fffbd5');
+diff --git a/src/platform.js b/src/platform.js
+new file mode 100644
+index 0000000..8cf9049
+--- /dev/null
++++ b/src/platform.js
+@@ -0,0 +1,121 @@
++import * as THREE from 'three';
++import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
++import { randomSource } from './coast.js';
++import { canvasTexture, aggregate } from './materials.js';
++
++// One repeating slab field, plus a low resolution, nonrepeating map of
++// ambient visibility. BoxGeometry maps the top face from near to far in V.
++export function platformFinish() {
++  const random = randomSource(349);
++  const map = canvasTexture(1024,1024,ctx => {
++    ctx.drawImage(aggregate.image,0,0,1024,1024);
++    for (let i=0; i<8; i++) {
++      for (let j=0; j<6; j++) {
++        const x=i*128, y=j*1024/6, h=1024/6;
++        ctx.fillStyle = 'rgba(63,54,44,' + (.06+random()*.10) + ')';
++        ctx.fillRect(x,y,128,h);
++        for (let k=0; k<6; k++) {
++          ctx.strokeStyle='rgba(43,40,36,' + (k ? .035 : .54) + ')';
++          ctx.lineWidth=k===0 ? 1.45 : 1;
++          ctx.strokeRect(x+k,y+k,128-2*k,h-2*k);
++        }
++        ctx.fillStyle='#fff8eb65';
++        ctx.fillRect(x+1,y+1,126,1);
++        ctx.fillRect(x+1,y+1,1,h-2);
++        for (let k=0; k<100; k++) {
++          ctx.fillStyle=k%5 ? '#493e3230':'#e5e0ce5e';
++          ctx.fillRect(x+random()*128,y+random()*h,(random()+.4)*1.6,1.3);
++        }
++      }
++    }
++  });
++  map.wrapS = map.wrapT = THREE.RepeatWrapping;
++  map.repeat.set(2,60/3.6);
++  map.anisotropy = 8;
++  const aoMap = canvasTexture(256,2048,ctx => {
++    ctx.scale(256/7.2,2048/60);
++    ctx.translate(3.6,30);
++    const sky = ctx.createLinearGradient(-3.6,0,3.6,0);
++    for (const [stop,color] of [[0,'#787878'],[.12,'#bababa'],[.5,'#aaa'],[.88,'#eee'],[1,'#aaa']]) {
++      sky.addColorStop(stop,color);
++    }
++    ctx.fillStyle=sky;
++    ctx.fillRect(-3.6,-30,7.2,60);
++  });
++  aoMap.colorSpace = THREE.NoColorSpace;
++  const ctx = aoMap.image.getContext('2d');
++  function contact(x,z,w,d) {
++    for (const [blur,opacity] of [[.8,.9],[.32,.94],[.12,.94]]) {
++      ctx.shadowBlur = blur*34;
++      ctx.shadowColor = 'rgba(0,0,0,'+opacity+')';
++      ctx.fillStyle = 'rgba(0,0,0,.42)';
++      ctx.fillRect(x-w/2,z-d/2,w,d);
++    }
++    aoMap.needsUpdate = true;
++  }
++  const material = new THREE.MeshStandardMaterial({
++    color:0xd1c8b9, map, aoMap, bumpMap:map, bumpScale:.004,
++    roughness:.94, roughnessMap:map,
++  });
++  return { material, contact };
++}
++
++// 300 mm modules. Keep the small warning studs in short independently
++// culled sections, and use the ribbed path away from the platform edge.
++export function tactilePath(scene) {
++  const dots = [], ribs = [];
++  for (let i=-2;i<=2;i++) {
++    ribs.push(new THREE.BoxGeometry(.023,.006,.268).translate(i*.055,.013,0));
++    for (let j=-2;j<=2;j++) {
++      const stud = new THREE.CylinderGeometry(.011,.016,.007,7);
++      stud.setIndex(Array.from(stud.index.array.slice(0,63)));
++      dots.push(stud.translate(i*.055,.013,j*.055));
++    }
++  }
++  const tile = new THREE.BoxGeometry(.297,.01,.297).translate(0,.005,0);
++  const buttons = mergeGeometries(dots), bars = mergeGeometries(ribs);
++  const paint = new THREE.MeshStandardMaterial({color:0xffbd20,roughness:.6,map:aggregate});
++  const top = new THREE.MeshStandardMaterial({color:0xffcf40,roughness:.48,map:aggregate});
++  const matrix = new THREE.Matrix4();
++  function strip(geo,finish,x,z,n,across=false) {
++    const mesh = new THREE.InstancedMesh(geo,finish,n);
++    for (let i=0;i<n;i++) {
++      matrix.makeRotationY(across ? Math.PI/2 : 0);
++      mesh.setMatrixAt(i,matrix.setPosition(x+(across ? .3*i : 0),0,z+(across ? 0 : .3*i)));
++    }
++    mesh.receiveShadow = true;
++    scene.add(mesh);
++  }
++  strip(tile,paint,-2.63,-29.85,200);
++  for (let z=-30;z<30;z+=12) strip(buttons,top,-2.63,z+.15,40);
++  strip(tile,paint,-2.33,16.05,28,true);
++  strip(bars,top,-2.33,16.05,27,true);
++  strip(buttons,top,5.77,16.05,1);
++}
++
++// Coarse crushed stone with irregular angular grains and dark interstices.
++export function ballast() {
++  const random = randomSource(1034);
++  const map = canvasTexture(512,512,ctx=>{
++    ctx.fillStyle='#393532';
++    ctx.fillRect(0,0,512,512);
++    for(let i=0;i<11000;i++) {
++      const x=random()*512, y=random()*512, r=2+random()*4;
++      const b=52+Math.floor(88*random());
++      ctx.fillStyle='rgb('+b+','+(b-4)+','+(b-9)+')';
++      ctx.strokeStyle='#242324a0';
++      ctx.beginPath();
++      ctx.moveTo(x-r,y);
++      ctx.lineTo(x-r*.4,y-r);
++      ctx.lineTo(x+r,y-r*.5);
++      ctx.lineTo(x+r*.54,y+r*.73);
++      ctx.closePath();
++      ctx.fill();
++      ctx.stroke();
++    }
++  });
++  map.wrapS=map.wrapT=THREE.RepeatWrapping;
++  map.repeat.set(3.5,54);
++  map.anisotropy=4;
++  return new THREE.MeshStandardMaterial({map,bumpMap:map,bumpScale:.013,roughness:.942});
++}
+diff --git a/src/scenery.js b/src/scenery.js
+index 10a2b4e..1b10f09 100644
+--- a/src/scenery.js
++++ b/src/scenery.js
+@@ -159,7 +159,7 @@ export function createSeaside(world, trackX, end, noiseMap) {
+ }
+ 
+ // Paint one cutout at startup. Deeper leaves sit below sunlit tips.
+-function leafClusters() {
++export function leafClusters() {
+   const rand = randomSource(406);
+   const map = canvasTexture(256,192,ctx => {
+     for (let i=0;i<78;i++) {
+@@ -185,9 +185,10 @@ function leafClusters() {
+   return new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,alphaTest:.41});
+ }
+ 
+-function lighthouse(parent,x,z) {
++export function lighthouse(parent,x,z,scale=1,y=0) {
+   const tower = new THREE.Group();
+-  tower.position.set(x,0,z);
++  tower.position.set(x,y,z);
++  tower.scale.setScalar(scale);
+   parent.add(tower);
+   const cream = 0xffe1ba, red = 0xbb4433, iron = 0x382e42;
+   function tier(bottom, top, y, h, color) {
+diff --git a/src/signs.js b/src/signs.js
+new file mode 100644
+index 0000000..8f9fedf
+--- /dev/null
++++ b/src/signs.js
+@@ -0,0 +1,160 @@
++import * as THREE from 'three';
++import { canvasTexture } from './materials.js';
++
++const white='#f4f5ed', ink='#192832', orange='#167b79', yellow='#ffd13e';
++
++function artwork(w,h,draw) {
++  const map = canvasTexture(w,h,ctx=>{
++    function rect(color,x,y,width,height) {
++      ctx.fillStyle=color;
++      ctx.fillRect(x,y,width,height);
++    }
++    function text(label,x,y,size,color=white,align='left',weight=700) {
++      ctx.font=weight+' '+size+'px "Noto Sans CJK JP","Yu Gothic",sans-serif';
++      ctx.textAlign=align;
++      ctx.fillStyle=color;
++      ctx.fillText(label,x,y);
++    }
++    function roundel(x,y,r) {
++      ctx.fillStyle=white;
++      ctx.beginPath();
++      ctx.arc(x,y,r,0,Math.PI*2);
++      ctx.fill();
++      ctx.lineWidth=r*.16;
++      ctx.strokeStyle=orange;
++      ctx.stroke();
++      text('A',x,y-r*.08,r*.63,ink,'center');
++      text('07',x,y+r*.58,r*.75,ink,'center');
++    }
++    draw(rect,text,roundel,ctx);
++  });
++  map.anisotropy=8;
++  return new THREE.MeshBasicMaterial({map,toneMapped:false});
++}
++
++export function stationSigns() {
++  const departures = artwork(1536,384,(rect,text)=>{
++    rect('#12191e',0,0,1536,384);
++    rect(white,0,0,282,384);
++    rect(orange,0,0,282,31);
++    text('1',141,254,268,ink,'center',900);
++    text('のりば',141,343,48,ink,'center');
++    rect('#26363e',294,0,1242,108);
++    text('海岸線',323,77,62);
++    text('Coast Line',543,76,43);
++    text('海浜公園・港方面',1489,76,54,white,'right');
++    rect('#080f11',297,120,1239,264);
++    rect('#314039',302,250,1224,3);
++    for (const [row,time,jp,en,service,color] of [
++      [0,'16:47','海浜公園','Kaihin-kōen','普通','#ff934f'],
++      [1,'17:19','みなと','Minato','快速','#ff7441'],
++    ]) {
++      const y=214+row*132;
++      text(time,325,y,87,'#ffb54d');
++      text(service,625,y,76,color);
++      text(jp,850,y,78,'#ffb54d');
++      text(en,1496,y-4,46,'#ffcf7a','right',500);
++    }
++    for (let x=300;x<1536;x+=5) rect('#03060968',x,122,1,260);
++    for (let y=122;y<384;y+=5) rect('#03060968',299,y,1237,1);
++  });
++  const name = artwork(1024,288,(rect,text,roundel,ctx)=>{
++    rect('#fff7e5',0,0,1024,288);
++    for(let i=0;i<2;i++) {
++      const h=101+i*41;
++      ctx.fillStyle='#17405a';
++      ctx.beginPath();
++      ctx.moveTo(52,h+22);
++      ctx.bezierCurveTo(119,h-58,163,h+47,254,h-36);
++      ctx.bezierCurveTo(181,h+89,132,h-11,52,h+22);
++      ctx.fill();
++    }
++    text('アストラ湾',636,119,103,ink,'center');
++    text('Astra Bay',636,216,81,ink,'center');
++    rect('#137f80',0,245,1024,24);
++  });
++  const clock = artwork(384,384,(rect,text,roundel,ctx)=>{
++    ctx.translate(192,192);
++    ctx.fillStyle='#fff3d7';
++    ctx.beginPath();
++    ctx.arc(0,0,187,0,Math.PI*2);
++    ctx.fill();
++    for(let i=0;i<60;i++) {
++      const a=i*Math.PI/30;
++      if(i%5===0) text(String(i/5||12),141*Math.sin(a),-141*Math.cos(a)+14,42,ink,'center');
++      ctx.save();
++      ctx.rotate(a);
++      rect(ink,-2,-181,4,i%5?8:14);
++      ctx.restore();
++    }
++    for(const [angle,length,width] of [[4.63,98,12],[7,146,8]]) {
++      ctx.save();
++      ctx.rotate(angle*Math.PI/6);
++      rect(ink,-width/2,-length,width,length+19);
++      ctx.restore();
++    }
++    rect('#ac3821',-6,-6,12,12);
++  });
++  clock.alphaTest=.5;
++  const column = artwork(176,896,(rect,text,roundel)=>{
++    rect(white,0,0,176,896);
++    rect(orange,0,0,176,33);
++    roundel(88,136,63);
++    [...'アストラ'].forEach((c,i)=>text(c,88,340+i*129,117,ink,'center'));
++    text('Astra',88,839,53,ink,'center');
++    rect(orange,0,865,176,31);
++  });
++  const exit = artwork(896,192,(rect,text)=>{
++    rect(yellow,0,0,896,192);
++    text('→',28,149,158,ink);
++    text('出口',223,139,116,ink);
++    text('Exit',505,134,80,ink);
++    rect(ink,721,20,152,152);
++    for (let i=0;i<4;i++) rect(white,738+28*i,125-26*i,32,14);
++  });
++  const emergency=artwork(256,256,(rect,text)=>{
++    rect('#bd2823',0,0,256,256);
++    text('SOS',128,109,108,white,'center',900);
++    text('非常停止',128,187,53,white,'center');
++    text('Emergency',128,231,34,white,'center');
++  });
++  const danger=artwork(256,144,(rect,text)=>{
++    rect(yellow,0,0,256,144);
++    text('⚡ 高電圧',128,71,55,ink,'center');
++    text('危 険',128,127,44,ink,'center');
++  });
++  const cars=[1,2,3].map(n=>artwork(384,144,(rect,text)=>{
++    rect(ink,0,0,384,144);
++    rect(orange,0,0,16,144);
++    text(n,79,112,116,white,'center');
++    text('号車',142,70,62);
++    text('Car '+n,145,125,42);
++  }));
++  return {departures,name,column,clock,emergency,danger,cars};
++}
++
++// Original travel posters in the glazed cases beside the waiting seats.
++export function posters() {
++  return artwork(768,576,(rect,text)=>{
++    rect('#203841',0,0,768,576);
++    rect('#ecd8ad',389,0,379,576);
++    rect('#e4ac66',14,129,355,349);
++    text('アストラの海へ',193,84,44,white,'center');
++    text('ASTRA    •    BAY',193,546,34,white,'center');
++    text('●',194,343,192,'#ffefd0','center');
++    for (let i=0;i<8;i++) {
++      const y=339+14*i;
++      rect(i%2 ? '#326370' : '#48858a',14,y,355,14);
++      rect('#fedda1',148+i%2*36,y,70,5);
++    }
++    text('沿 線 散 歩',579,294,54,ink,'center');
++    text('秋の旅',579,399,92,'#a73720','center');
++    text('あすとら鉄道',579,526,39,ink,'center');
++    for(let i=0;i<5;i++) {
++      const x=443+68*i, y=136+36*Math.sin(3.9*i);
++      rect('#543c30',x-2,0,4,y);
++      text('●',x,y+22,85,'#b52c16','center');
++      text('祭',x,y+8,40,white,'center');
++    }
++  });
++}
+diff --git a/src/station.js b/src/station.js
+index 4d90d79..c0a5515 100644
+--- a/src/station.js
++++ b/src/station.js
+@@ -1,3 +1,5 @@
++import { platformFinish, tactilePath, ballast } from './platform.js';
++import { architecture } from './architecture.js';
+ import * as THREE from 'three';
+ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+@@ -5,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
+ import { makeTrain } from './train.js';
+ import { createCoast } from './coast.js';
+ import { createSeaside } from './scenery.js';
+-import { bulb, canvasTexture, concrete, edge, flare, paving, ridge, steel, wood } from './materials.js';
++import { bulb, canvasTexture, concrete, edge, steel, wood } from './materials.js';
+ 
+ // Sizes are [width, height, depth]. Positions are [x, y, z] at the box center.
+ function box(parent, size, position, color, rounding = 0) {
+@@ -54,181 +56,11 @@ function batchFittings(parent) {
+   }
+ }
+ 
+-function stationSign(parent) {
+-  const map = canvasTexture(1024, 256, paint => {
+-    paint.fillStyle = '#ffedc7';
+-    paint.fillRect(0, 0, 1024, 256);
+-    paint.fillStyle = '#29263c';
+-    paint.textAlign = 'center';
+-    paint.font = 'bold 108px "Noto Sans CJK JP", "Yu Gothic", sans-serif';
+-    paint.fillText('アストラ駅', 512, 114);
+-    paint.font = 'bold 54px sans-serif';
+-    paint.fillText('Astra Station', 512, 184);
+-    paint.fillStyle = '#c9512e';
+-    paint.fillRect(0, 205, 1024, 30);
+-    paint.beginPath();
+-    paint.arc(512, 220, 21, 0, Math.PI * 2);
+-    paint.fillStyle = '#29263c';
+-    paint.fill();
+-  });
+-  map.anisotropy = 4;
+-  const panel = box(parent, [.12, .7, 2.64], [-2.28, 2.62, 0], steel);
+-  const label = new THREE.Mesh(new THREE.PlaneGeometry(2.56, .64), new THREE.MeshBasicMaterial({ map }));
+-  for (const side of [-1, 1]) {
+-    const plate = label.clone();
+-    plate.rotation.y = side * Math.PI / 2;
+-    plate.position.x = side * .061;
+-    panel.add(plate);
+-    // The hangers meet the two rafters flanking the centre bay.
+-    box(parent, [.052, .45, .052], [-2.28, 3.19, side * .975], steel);
+-    box(parent, [.15, .045, .14], [-2.28, 2.985, side * .975], edge);
+-  }
+-}
+-
+-function tactilePath(scene) {
+-  // Flush modules and low raised ribs, with a field of dots at each junction.
+-  const tiles = [], ribs = [], dots = [];
+-  function tile(x, z, across, stop) {
+-    tiles.push([x, .008, z]);
+-    if (!stop) {
+-      ribs.push([x,.022,z,across]);
+-      return;
+-    }
+-    for (let i = -2; i <= 2; i++) {
+-      for (let j = -2; j <= 2; j++) dots.push([x + i*.071, .022, z + j*.071]);
+-    }
+-  }
+-  for (let i = -75; i < 75; i++) {
+-    const z = i * .4 + .2;
+-    tile(-2.8, z, false, false);
+-    tile(2.8, z, false, i === 40);
+-  }
+-  for (let i = 1; i <= 7; i++) tile(2.8 + i*.4, 16.2, true, i === 7);
+-  function instances(list, geometry, material) {
+-    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+-    const matrix = new THREE.Matrix4();
+-    list.forEach(([x, y, z, across], i) => {
+-      matrix.makeRotationY(across ? Math.PI / 2 : 0).setPosition(x, y, z);
+-      mesh.setMatrixAt(i, matrix);
+-    });
+-    mesh.receiveShadow = true;
+-    scene.add(mesh);
+-  }
+-  instances(tiles, new THREE.BoxGeometry(.395, .016, .395), paving);
+-  const bars = [-2,-1,0,1,2].map(i => new THREE.BoxGeometry(.034,.013,.354).translate(i*.073,0,0));
+-  instances(ribs, mergeGeometries(bars), ridge);
+-  instances(dots, new THREE.CylinderGeometry(.021, .027, .013, 8), ridge);
+-}
+-
+ function makeShelter(scene) {
+-  const shelter = new THREE.Group();
+-  shelter.position.set(5.7, 0, 16);
+-  scene.add(shelter);
+-  const deck = box(shelter, [4.2, 1.2, 7], [0, -.6, 0], concrete(4.2, 7));
+-  const solids = [];
+-  // Soft contact under the post bases and seat supplements the long sun shadows.
+-  const contact = new THREE.MeshBasicMaterial({
+-    transparent: true, depthWrite: false,
+-    map: canvasTexture(64, 64, paint => {
+-      const shade = paint.createRadialGradient(32,32,0,32,32,32);
+-      shade.addColorStop(0, '#28142aca');
+-      shade.addColorStop(.4, '#28142a66');
+-      shade.addColorStop(1, '#28142a00');
+-      paint.fillStyle = shade;
+-      paint.fillRect(0,0,64,64);
+-    }),
+-  });
+-  function shade(x, z, w, d) {
+-    const patch = new THREE.Mesh(new THREE.PlaneGeometry(w,d), contact);
+-    patch.rotation.x = -Math.PI/2;
+-    patch.position.set(x,.003,z);
+-    shelter.add(patch);
+-  }
+-  shade(1.49,-1.52,1.2,2.5);
+-  const slope = -.105;
+-  const roof = new THREE.Group();
+-  roof.position.y = 3.32;
+-  roof.rotation.z = Math.atan(slope);
+-  shelter.add(roof);
+-  // Thin folded skin, timber lining, fascia caps and transverse steel rafters.
+-  box(roof, [5.2, .042, 7.08], [-.21, 0, 0], edge);
+-  row(roof, [5.2, .032, .024], [-.21, .034, -3.5], 21, .35, steel);
+-  row(roof, [5.12, .032, .19], [-.21, -.037, -3.4], 35, .2, wood);
+-  for (const side of [-1, 1]) {
+-    const x = -.21 + side*2.6;
+-    box(roof, [.062, .145, 7.14], [x, -.035, 0], steel);
+-    box(roof, [.077, .023, 7.16], [x, .04, 0], edge);
+-    box(roof, [5.2, .136, .046], [-.21, -.04, side*3.54], steel);
+-    box(roof, [5.2, .017, .06], [-.21, .035, side*3.54], edge);
+-  }
+-  row(roof, [5.13, .125, .084], [-.21, -.114, -2.925], 7, .975, steel);
+-  row(roof, [5.13, .016, .138], [-.21, -.18, -2.925], 7, .975, edge);
+-  batchFittings(roof);
+-
+-  for (const x of [-1.55, 1.55]) {
+-    const height = roof.position.y + slope * x - .37;
+-    box(shelter, [.14, .19, 6.96], [x, height + .095, 0], steel);
+-    box(shelter, [.188, .017, 6.97], [x, height + .006, 0], edge);
+-    for (const z of [-2.6, 2.6]) {
+-      const side = Math.sign(z);
+-      const foot = box(shelter, [.36, .34, .36], [x, .17, z], concrete(.36, .34), .016);
+-      solids.push(foot);
+-      shade(x,z,1,1);
+-      box(shelter, [.265, .032, .265], [x, .354, z], steel);
+-      box(shelter, [.147, height-.36, .147], [x, (height+.36)/2, z], steel);
+-      box(shelter, [.17, .36, .17], [x, height-.15, z], steel);
+-      const brace = box(shelter, [.086, .91, .086], [x, height-.3, z-side*.3], steel);
+-      brace.rotation.x = -side*Math.PI/4;
+-      for (const dy of [.09, .26]) {
+-        box(shelter, [.193, .035, .035], [x, height-dy, z], edge);
+-      }
+-      for (const dx of [-.103, .103]) {
+-        box(shelter, [.023, .025, .023], [x+dx, .378, z+.103], edge);
+-        box(shelter, [.023, .025, .023], [x+dx, .378, z-.103], edge);
+-      }
+-    }
+-  }
+-  // Downhill rain gutter and a return into the back post.
+-  box(shelter, [.13, .103, 7.12], [2.26, 2.932, 0], steel);
+-  box(shelter, [.66, .068, .068], [1.95, 2.86, 2.6], steel);
+-  box(shelter, [.073, 2.91, .073], [1.664, 1.45, 2.6], steel);
+-  stationSign(shelter);
+-
+-  const bench = new THREE.Group();
+-  bench.position.set(1.5, 0, -1.52);
+-  shelter.add(bench);
+-  for (const z of [-.66, .66]) {
+-    box(bench, [.48, .043, .085], [0, .025, z], steel);
+-    box(bench, [.08, .38, .076], [0, .21, z], steel);
+-    box(bench, [.56, .06, .076], [0, .39, z], steel);
+-    box(bench, [.055, .52, .076], [.266, .638, z], steel);
+-  }
+-  for (let i = 0; i < 5; i++) {
+-    box(bench, [.102, .046, 1.72], [-.249+i*.11, .441, 0], wood);
+-    box(bench, [.046, .079, 1.72], [.21, .52+i*.089, 0], wood);
+-  }
+-  batchFittings(bench);
+-  solids.push(bench);
+-
+-  // Each light spans two rafters. Its brackets follow the local roof height.
+-  for (const x of [-.96, .95]) {
+-    const y = roof.position.y + slope*x - .31;
+-    for (const side of [-1, 1]) {
+-      for (const z of [.975, 1.95]) {
+-        box(shelter, [.075, .145, .046], [x, y+.091, z*side], steel);
+-      }
+-      box(shelter, [.245, .065, 1.33], [x, y, 1.4625*side], edge);
+-      for (const dx of [-.053, .053]) {
+-        box(shelter, [.056, .048, 1.22], [x+dx, y-.05, 1.4625*side], bulb);
+-      }
+-      for (let i = -1; i <= 1; i++) flare(shelter, [x,y-.095,1.4625*side+.37*i], .95);
+-    }
+-  }
+-  const warm = new THREE.PointLight(0xffac55, 6.2, 5.3, 1.6);
+-  warm.position.set(0, 2.48, 0);
+-  shelter.add(warm);
+-  batchFittings(shelter);
+-  return { deck, solids };
++  // The deck stays at the original junction. Keep the sightline over
++  // the rail open from the benches beneath the new continuous canopy.
++  const deck=box(scene,[4.2,1.2,7],[5.7,-.6,16],concrete(4.2,7));
++  return {deck,solids:[]};
+ }
+ 
+ function railings(scene) {
+@@ -265,6 +97,9 @@ function makeTunnels(world, scene, trackX, sky) {
+   const halfLap = mouth + tunnel + coastEnd;
+   const depth = 8*pitch;
+   const coast = createSeaside(world, trackX, coastEnd, sky.uniforms.noiseMap);
++  coast.traverse(object => {
++    if (object.material) object.material.toneMapped = false;
++  });
+   // Keep the bridge straight beneath the rigid cars. Looking down through
+   // either window reveals the passing posts and the edge of the deck.
+   const bridge = new THREE.Group();
+@@ -379,7 +214,7 @@ function makeTunnels(world, scene, trackX, sky) {
+       lining.children[0].position.z = -extension;
+       lining.children[1].position.z = extension;
+       sky.headlands.visible = !aboard || Math.abs(cameraZ) < mouth+4;
+-      sky.setSeaView(scenic ? coast : null);
++      sky.setSeaView(scenic ? coast : null, aboard ? Math.abs(cameraZ)-mouth : 0);
+       // Eye adaptation follows the rider, including walks between cars.
+       // x = portal distance, y = coast, z = afterglow.
+       const face = mouth+extension;
+@@ -445,17 +280,8 @@ function overheadLine(bridge, trackX, end) {
+ 
+ function railBed(world, scene, sky) {
+   const trackX = -5.05;
+-  box(scene, [7, 1.55, railLength], [-7.1, -1.985, 0], concrete(7, railLength));
+-  const wall = concrete(106, 3.4);
+-  box(scene,[.21,.09,106],[-8.43,1,0],edge);
+-  box(scene, [2, 3.4, 106], [-9.45,-.7,0], wall);
+-  row(scene,[.022,2.4,.02],[-8.45,-.1,-42],43,2,0x594e53);
+-  box(scene,[.023,.022,106],[-8.45,-.05,0],0x594e53);
+-  row(scene, [2.6, .14, .3], [trackX, -1.14, -45], 91, 1, 0x38293c);
+-  for (const x of [trackX-.76,trackX+.76]) {
+-    box(scene, [.11, .18, railLength], [x, -.98, 0], steel);
+-    box(scene, [.136, .026, railLength], [x, -.884, 0], edge);
+-  }
++  box(scene,[6.4,1.55,railLength],[-6.8,-1.985,0],ballast());
++  row(scene,[2.52,.14,.215],[trackX,-1.14,-39],121,.65,0x635b54);
+   for (let z = -48; z <= 48; z+=12) {
+     box(scene, [.16, 7.3,.16], [-7.52, 2.39,z], steel);
+     for (const h of [5.23,5.8]) box(scene,[4.1,.048,.048],[-5.54,h,z],steel);
+@@ -477,27 +303,19 @@ export function createStation(world) {
+   const scene = new THREE.Group();
+   world.add(scene);
+   const sky = createCoast(world, scene);
+-  const platform = box(scene, [7.2,1.2,60], [0,-.6,0], concrete(7.2,60));
++  const {material,contact} = platformFinish();
++  const platform = box(scene, [7.2,1.2,60], [0,-.6,0], material);
+   // Continue the sea wall beneath the planted edges, outside the walkable surface.
+   box(scene,[7.85,2.52,60], [.325,-1.55,0],concrete(7.85,60));
+   box(scene,[4.2,2.52,7.94], [6.35,-1.55,16],concrete(4.2,7.94));
+-  const joints = new THREE.MeshPhongMaterial({ color: 0x51434b });
+-  row(scene, [7.2,.003,.014], [0,0,-28], 29,2,joints);
+-  for (const x of [-3.27,-1.8,0,1.8,3.58]) box(scene,[.013,.003,60],[x,0,0],joints);
+-  for (const x of [5,6.4]) box(scene,[.013,.003,7],[x,0,16],joints);
+-  row(scene, [4.2,.003,.014], [5.7,0,14], 3,2,joints);
+-  row(scene, [.32,.014,.975], [-3.43,.005,-29.5],60,1,concrete(.32,1));
++  row(scene,[.32,.014,.985],[-3.43,.005,-29.5],60,1,concrete(.32,1));
+   tactilePath(scene);
+   railings(scene);
+   const { train, doors, route } = railBed(world, scene, sky);
+-  for (let z=-28; z<=12; z+=8) {
+-    box(scene, [.095,4.13,.095],[3.56,.865,z],steel);
+-    box(scene, [1.03,.082,.12],[3.1,2.9,z],steel);
+-    box(scene, [.86,.036,.095],[3.04,2.844,z],bulb);
+-    flare(scene,[3,2.8,z],.83);
+-  }
+   batchFittings(scene);
+-  return { platform, train, doors, route, shelter: makeShelter(scene) };
++  const shelter=makeShelter(scene);
++  architecture(scene,doors,train,shelter,contact);
++  return { platform, train, doors, route, shelter };
+ }
+ 
+ export function createPlayer() {
+diff --git a/src/train.js b/src/train.js
+index 5adfd76..5d52791 100644
+--- a/src/train.js
++++ b/src/train.js
+@@ -43,24 +43,23 @@ function glazing({ skyColor, uniforms }, train) {
+         vec3 reflected = sky(ray);
+         // Tint the upper glass blue, keeping a thin, warm horizon above the sea.
+         float tint = smoothstep(1.58, 2.47, world.y);
+-        reflected *= mix(vec3(1., .91, .89), vec3(.42, .6, .94), tint);
++        reflected *= mix(vec3(.85,.9,.92), vec3(.39,.61,.78), tint);
+         float shore = -.022 + .003*sin(ray.x*23.) + .004*cos(ray.z*51.);
+-        vec3 water = mix(vec3(.21, .2, .36), vec3(.65, .36, .43), exp(-abs(h)*17.));
++        vec3 water = mix(vec3(.21, .2, .36), vec3(.38, .46, .52), exp(-abs(h)*17.));
+         reflected = mix(water, reflected, smoothstep(shore-.006, shore+.003, h));
+-        reflected += vec3(.35, .17, .04)*exp(-abs(h)*34.);
++        reflected += vec3(.14, .13, .11)*exp(-abs(h)*34.);
+         vec3 inside = vec3(.12, .115, .205);
+         if (abs(outward.x) > .9) {
+-          // Project the reflection onto the existing line of platform lamps.
+-          vec3 post = world + ray * ((3.56-world.x) / max(.06, ray.x));
+-          float width = .055 + min(.06, fwidth(post.z)*.4);
+-          if (post.z >= -28.1 && post.z < 20. && ray.x > .1) {
+-            float z = min(12., floor(post.z/8.)*8.+4.);
+-            float shade = smoothstep(.0, width, abs(post.z-z));
+-            reflected *= mix(.47, 1., max(shade, smoothstep(2.9, 3., post.y)));
+-            // The short luminous arm runs back towards the platform.
+-            float t = clamp((post.z-z)*ray.z / max(.001, ray.z*ray.z), 0., 1./ray.x);
+-            vec2 arm = post.yz-ray.yz*t-vec2(2.85, z);
+-            reflected += vec3(.86, .68, .39)*(1.-smoothstep(.02, .105, length(arm)));
++          // Intersect the reflected ray with the station canopy and stanchions.
++          vec3 post = world + ray * ((1.28-world.x) / max(.06, ray.x));
++          if (abs(post.z) < 29. && ray.x > .1) {
++            float dz = abs(mod(post.z+2.,6.)-3.);
++            reflected *= mix(.36,1.,smoothstep(.09,.15,dz));
++            vec3 roof = world + ray*((3.82-world.y)/max(.01,ray.y));
++            if (ray.y > .01 && roof.x < 3.45 && abs(roof.z)<30.) {
++              reflected *= .28 + .1*cos(roof.z*6.28);
++              reflected += vec3(.7,.7,.64)*(1.-smoothstep(.05,.12,abs(roof.x+.78)));
++            }
+           }
+           vec3 p = world + view * (.36 / max(.12, incidence));
+           // Interior lights and straps ride with the car, reflections stay in world space.
+@@ -79,6 +78,12 @@ function glazing({ skyColor, uniforms }, train) {
+           inside *= .51+.49*smoothstep(.035, .056, pillar);
+           inside *= .45+.55*smoothstep(1.35, 1.39, world.y+view.y*.44);
+         }
++        // The near windscreen catches the sky above the overhead gantry.
++        if (outward.z > .9) {
++          float cable = abs(ray.y-.19+ray.x*.35);
++          reflected *= 1.-.53*(1.-smoothstep(.0007,.004,cable));
++          reflected += vec3(.13,.09,.04)*smoothstep(1.62,2.2,world.y);
++        }
+         vec3 color = mix(inside, reflected, .49+.4*grazing);
+         color += vec3(.5, .32, .12)*exp(-9.*distance(ray, sun));
+         gl_FragColor = vec4(color, 1.);

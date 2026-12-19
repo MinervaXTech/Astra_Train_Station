@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { foamMap, headland, linearMap, randomSource } from './coast.js';
+import { seaSun, foamMap, headland, linearMap, randomSource } from './coast.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTexture, flare } from './materials.js';
 
@@ -100,13 +100,14 @@ export function createSeaside(world, trackX, end, noiseMap) {
   // Windswept evergreen stands. Branch tiers overhang the trunks and
   // taper upward, leaving long sightlines through the seaward bank.
   const trees = randomSource(123);
-  const trunks = [], boughs = [];
+  const trunks = [], boughs = [], sunward = [];
   for (const [side, start, count] of [[1,-118,3],[1,-54,2],[1,7,3],[1,92,4],[1,143,3],
       [-1,-145,14],[-1,-83,16],[-1,-9,13],[-1,55,17],[-1,129,11]]) {
     for (let i=0; i<count; i++) {
       const d = start + i*2.1 + trees()*1.5;
       const [x,z] = point(d,side*(7+trees()*4));
       const h = 3.3 + trees()*4;
+      if (side > 0) sunward.push(trunks.length);
       stone(x,z,2.7,3.2);
       foliage.push([x,.18,z,2,.85,0x49552e]);
       trunks.push([x,h*.39,z,.12,h*.84,0x3a2931]);
@@ -154,7 +155,27 @@ export function createSeaside(world, trackX, end, noiseMap) {
   // Intersecting sprays hold their volume when passing close to the glass.
   const spray = mergeGeometries([0,1,2].map(i =>
     new THREE.PlaneGeometry(2.45,1.84).rotateX(.35).rotateY(i*Math.PI/3)));
-  batch([...foliage,...boughs], spray, leafClusters());
+  const leaves = leafClusters();
+  batch([...foliage,...boughs], spray, leaves);
+
+  // Project each sunward tree onto the plane X=145 in landscape space.
+  // Reuse the same branch centres, sizes and leaf alpha as the visible trees.
+  // Only the mask's alpha is sampled. Filter the penumbra once at startup.
+  coast.canopy = canvasTexture(4096,192,ctx => {
+    ctx.scale(4096/352,192/16);
+    ctx.translate(176,14);
+    ctx.filter='blur(1px)';
+    function project([x,y,z,w,h],trunk) {
+      const dx = (x-145)/seaSun.x;
+      const u = z-dx*seaSun.z, v = dx*seaSun.y-y;
+      if (trunk) ctx.fillRect(u-w*.82,v-h*.5,w*1.64,h);
+      else ctx.drawImage(leaves.map.image,u-w*1.18,v-h*.94,w*2.36,h*1.88);
+    }
+    for (const i of sunward) {
+      project(trunks[i],true);
+      for (let j=0;j<10;j++) project(boughs[i*10+j],false);
+    }
+  });
   return coast;
 }
 

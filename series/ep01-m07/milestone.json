@@ -1,0 +1,27 @@
+{
+  "name": "ep01-m07",
+  "title": "Astra Bay · Japanese railway station",
+  "commit": "c96428ac412050574d51bcac31e630f391ef72a8",
+  "before_commit": "b7e2d9075bc1b1a35e367b5a24ed199d7fe8273d",
+  "before_label": "Cinematic Coastline",
+  "after_label": "Astra Bay",
+  "before_note": "Start on the original platform and walk toward the train.",
+  "after_note": "Walk under the timber canopy and look toward the lighthouse. Press E beside a door to open both the gate and the train.",
+  "brief": "Compare the same walk before and after the Astra Bay station redesign. Usage is partial. The interrupted prototype turn is missing, so the displayed counts and elapsed time begin at the first completed turn.",
+  "checks": "Automated Chrome checks matched the approved nine-position walk and covered nine entrances, 84 seats, moving gates, gangways, mouse look, tunnel transitions and a complete ride. Public files matched staging. Chrome loaded the live game and started a trip. The player requested deployment and a GitHub push. No separate manual gameplay confirmation was recorded.",
+  "account": "Account label unavailable",
+  "timezone": "Asia/Kuala_Lumpur",
+  "start": "2026-12-16T15:20:44+08:00",
+  "end": "2026-12-16T16:09:33.044000+08:00",
+  "last_code_turn": 3,
+  "turns": [
+    "Save the interrupted prototype and pause for redesign",
+    "Design the Astra Bay coastal station concept",
+    "Implement and verify the station in the first-person game"
+  ],
+  "code_turn_end_myt": "2026-12-16T16:09:33.044000+08:00",
+  "final_patch_applied_myt": "2026-12-16T16:07:17+08:00",
+  "scope": "Partial development usage for completed turns. Cached input is a subset of input. The clarification is stored separately in milestones/ep01-m07/follow-up.csv. Deployment and packaging are excluded. The M06 project title uses the fresh ep01-m07 release tag to preserve Cinematic Coastline.",
+  "total_tokens": 7780174,
+  "usage_complete": false
+}

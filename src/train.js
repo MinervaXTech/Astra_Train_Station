@@ -1,3 +1,4 @@
+import { passengerGlass } from './glass.js';
 import { cabinLighting, coachFinish } from './sunlight.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -468,7 +469,9 @@ function clipAtTunnelEnds(train, limit, sky, centers, interior, slide) {
   });
   // Includes the material shared by the moving and fixed door linings.
   interior.traverse(part => {
-    if (part.material) part.material.onBeforeCompile = part.material.userData.coachFinish ? lightFittings : lightInterior;
+    if (part.material?.isMeshBasicMaterial) {
+      part.material.onBeforeCompile = part.material.userData.coachFinish ? lightFittings : lightInterior;
+    }
   });
 }
 
@@ -533,9 +536,11 @@ export function makeTrain(scene, trackX, sky, limit) {
   sidePanels(parts, 1, finishes.glass).leaf(0);
   parts.add(new THREE.PlaneGeometry(.76, 2.4).rotateY(-quarterTurn), lining, 1.563, 1.33, 0);
   parts.flush();
-  const { interiors, rear } = makeInteriors(centers, doorOffsets, lining);
+  const panes = passengerGlass(sky,train,centers[0],{value:0});
+  const { interiors, rear } = makeInteriors(centers, doorOffsets, lining, panes);
   train.add(interiors);
   const doors = createDoorways(scene, train, centers, doorOffsets, template, rear);
+  panes.uniforms.slide = doors.slide;
   clipAtTunnelEnds(train, limit, sky, centers, interiors, doors.slide);
   return { train, doors };
 }

@@ -114,7 +114,10 @@ export function paving() {
     const seam = Math.max(0,1-joint*1.1);
     const dust = Math.max(0,1-joint*.09);
     p[i] = 164+grain*36-voids*100-chip*57-seam*94;
-    p[i+1] = 107+157*mottling+53*grain+55*dust;
+    // The walked strip burnishes high points. Grit in the joints
+    // and weathered pockets scatters the sky more broadly.
+    const wear = Math.max(0,1-Math.abs(u-.52)*4);
+    p[i+1] = 159+117*mottling+54*grain+56*dust-35*wear+36*voids;
     p[i+2] = 198+grain*76+mottling*146-voids*138-dust*32+chip*24-seam*145;
   },0xc5bdaf,.68);
   stone.map.repeat.set(2,60/3.6);

@@ -101,6 +101,7 @@ function makeTunnels(world, scene, trackX, sky) {
   const halfLap = mouth + tunnel + coastEnd;
   const depth = 8*pitch;
   const coast = createSeaside(world, trackX, coastEnd, sky.uniforms.noiseMap);
+  sky.uniforms.canopy = {value: coast.canopy};
   coast.traverse(object => {
     if (object.material) object.material.toneMapped = false;
   });
@@ -115,6 +116,8 @@ function makeTunnels(world, scene, trackX, sky) {
     box(bridge,[.07,.07,2*coastEnd],[x,-.2,0],edge);
   }
   overheadLine(bridge, trackX, coastEnd);
+  // The distant bridge must never sample a cached station shadow.
+  bridge.traverse(part => { part.receiveShadow = false; });
   const trackEnd = railLength/2;
   const lining = new THREE.Group();
   const stops = new THREE.Group();
@@ -156,8 +159,8 @@ function makeTunnels(world, scene, trackX, sky) {
       '#include <begin_vertex>', '#include <begin_vertex>\nwallZ = (modelMatrix * vec4(position,1.)).z;');
     shader.fragmentShader = 'varying float wallZ; uniform vec3 daylight;\n' +
       shader.fragmentShader.replace('#include <fog_fragment>', `
-        float spill = 1.-smoothstep(0., 13., abs(wallZ)-daylight.x);
-        gl_FragColor.rgb += vec3(.97,.62,.27)*spill*spill;
+        float spill = 1.-smoothstep(-2., 17., abs(wallZ)-daylight.x);
+        gl_FragColor.rgb += vec3(.53,.355,.19)*spill*spill;
         #include <fog_fragment>`);
   };
   const length = trackEnd-mouth;
@@ -225,7 +228,7 @@ function makeTunnels(world, scene, trackX, sky) {
       const beyond = cameraZ+face;
       const bloom = THREE.MathUtils.smoothstep(beyond,-10,1) *
         (1-THREE.MathUtils.smoothstep(beyond,1,scenic ? 26 : 11));
-      sky.uniforms.daylight.value.set(face, Number(scenic), aboard ? bloom * (scenic ? .78 : .4) : 0);
+      sky.uniforms.daylight.value.set(face, Number(scenic), aboard ? bloom * (scenic ? .32 : .18) : 0);
       stops.visible = !aboard;
       lining.visible = aboard;
       limit.value = aboard ? mouth+extension+depth : trackEnd-.25;

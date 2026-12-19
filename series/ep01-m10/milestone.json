@@ -1,0 +1,23 @@
+{
+  "name":"ep01-m10",
+  "title":"Astra Bay · Cinematic lighting and realistic train journey",
+  "commit":"9bd51d278a12c52917b10a11928eedfaf4c69b41",
+  "before_commit":"f12f94e08e79a798b1c29a78c3806007698b418c",
+  "before_label":"Scene realism",
+  "after_label":"Cinematic journey",
+  "before_note":"Walk aboard, close the doors with E and press T.",
+  "after_note":"Watch reflections in the tunnel and shadows on the opposite bench. Press V to adjust motion.",
+  "brief":"Keep the M09 railway and controls. Align sunlight, improve glass, ocean and materials, ease the tunnel transitions and add adjustable passenger motion.",
+  "checks":"Matched visual review of eight views and 32 transition samples. Automated checks covered WASD, mouse drag, nine doorways, E, F, T, mute, V, gangways and repeated rides. User approved deployment. No separate manual scene results were supplied.",
+  "account":"Account label unavailable",
+  "timezone":"Asia/Kuala_Lumpur",
+  "start":"2026-12-19T02:55:41.425000+08:00",
+  "end":"2026-12-19T03:07:48.854000+08:00",
+  "last_code_turn":1,
+  "turns":["Light the passenger journey and add adjustable motion"],
+  "code_turn_end_myt":"2026-12-19T03:07:48.854000+08:00",
+  "final_patch_applied_myt":"2026-12-19T03:02:13.797+08:00",
+  "scope":"One completed preview development turn including its tests. Cached input is part of input. The subsequent localhost turn, automatic reviews, release packaging, video and deployment are excluded.",
+  "total_tokens":5206363,
+  "usage_complete":true
+}
