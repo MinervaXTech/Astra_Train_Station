@@ -1,0 +1,2 @@
+turn,start_myt,end_myt,duration_ms,model,calls,input,cached_input,new_input,output,total,review_calls,review_tokens
+1,2026-12-16T15:39:02.962000+08:00,2026-12-16T15:39:13.458000+08:00,10496,gpt-6.3-astra,1,99273,99050,223,106,99379,0,0

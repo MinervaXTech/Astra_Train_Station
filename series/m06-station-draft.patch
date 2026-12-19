@@ -1,0 +1,1097 @@
+diff --git a/index.html b/index.html
+index 5eeb786..75b98e3 100644
+--- a/index.html
++++ b/index.html
+@@ -3,7 +3,7 @@
+   <head>
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1" />
+-    <title>Astra Train Station · M06 · Cinematic Coastline</title>
++    <title>Astra Train Station · M06 · Astra Station · Afternoon</title>
+     <style>
+       body { margin: 0; background: #ffcca3; }
+       canvas { display: block; }
+diff --git a/src/architecture.js b/src/architecture.js
+new file mode 100644
+index 0000000..c8c5531
+--- /dev/null
++++ b/src/architecture.js
+@@ -0,0 +1,361 @@
++import * as THREE from 'three';
++import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
++import { aggregate, canvasTexture } from './materials.js';
++import { stationSigns, posters } from './signs.js';
++import { randomSource } from './coast.js';
++
++const ivory=0xeee7d7, frame=0x858984, dark=0x303941, teal=0x417e81;
++const red=0xc3392f, iron=0x555955, black=0x171d22, silver=0xc5c6be;
++
++function finishes() {
++  // A small, prefiltered reflection source for coated metal, rails and glass.
++  const envMap=canvasTexture(256,128,ctx=>{
++    const sky=ctx.createLinearGradient(0,0,0,128);
++    for(const [h,c] of [[0,'#7698c5'],[.36,'#fff6da'],[.5,'#d7e2ec'],[.51,'#605953'],[1,'#948371']])
++      sky.addColorStop(h,c);
++    ctx.fillStyle=sky;
++    ctx.fillRect(0,0,256,128);
++    for(let i=0;i<24;i++){
++      ctx.fillStyle=i%3 ? '#56544f' : '#383b3e';
++      ctx.fillRect(i*10,37,2,29);
++    }
++    ctx.fillRect(0,36,256,6);
++  });
++  envMap.mapping=THREE.EquirectangularReflectionMapping;
++  const finish=(roughness,metalness,extra={})=>new THREE.MeshStandardMaterial({
++    roughness,metalness,envMap,envMapIntensity:.55,...extra,
++  });
++  return {
++    paint:finish(.53,.13,{map:aggregate}),
++    alloy:finish(.29,.73),
++    rubber:finish(.9,.01),
++    glass:finish(.12,.45,{transparent:true,depthWrite:false,opacity:.39,envMapIntensity:1.15}),
++    lamp:new THREE.MeshBasicMaterial({toneMapped:false}),
++  };
++}
++
++// Group fittings by geometry and finish. One draw per batch, including
++// the edges, slats and fasteners that travel with the gate leaves.
++function builder(scene,finish) {
++  const groups=new Map();
++  const solid=new THREE.BoxGeometry();
++  const sheet=new THREE.PlaneGeometry();
++  const round=new RoundedBoxGeometry(1,1,1,1,.09);
++  const pipe=new THREE.CylinderGeometry(.5,.5,1,10);
++  const part=new THREE.Object3D();
++  const up=new THREE.Vector3(0,1,0);
++  function add(geometry,material,color,motion) {
++    if (!groups.has(material)) groups.set(material,new Map());
++    const batch=groups.get(material);
++    if (!batch.has(geometry)) batch.set(geometry,[]);
++    part.updateMatrix();
++    batch.get(geometry).push({matrix:part.matrix.clone(),color,motion});
++  }
++  function box(x,y,z,w,h,d,color,mat=finish.paint,angle=0,motion=null,rounded=false) {
++    part.position.set(x,y,z);
++    part.scale.set(w,h,d);
++    part.rotation.set(0,0,angle);
++    add(rounded ? round : solid,mat,color,motion);
++  }
++  function line(a,b,w,d,color,mat=finish.paint,cylinder=false) {
++    const delta=new THREE.Vector3().subVectors(b,a);
++    part.position.lerpVectors(a,b,.5);
++    part.scale.set(w,delta.length(),d);
++    part.quaternion.setFromUnitVectors(up,delta.normalize());
++    add(cylinder ? pipe : solid,mat,color);
++  }
++  function face(x,y,z,w,h,material,angle=0,pitch=0) {
++    part.position.set(x,y,z);
++    part.scale.set(w,h,1);
++    part.rotation.set(pitch,angle,0);
++    add(sheet,material,0xffffff);
++  }
++  function flush() {
++    for(const [mat,batches] of groups) for(const [geometry,items] of batches) {
++      const mesh=new THREE.InstancedMesh(geometry,mat,items.length);
++      mesh.castShadow=mesh.receiveShadow=!mat.transparent && !mat.isMeshBasicMaterial;
++      const rgb=new THREE.Color();
++      items.forEach(({matrix,color,motion},i)=>{
++        mesh.setColorAt(i,rgb.set(color));
++        mesh.setMatrixAt(i,matrix);
++        if(motion) motion.parts.push({mesh,i,matrix,z:matrix.elements[14]});
++      });
++      scene.add(mesh);
++    }
++  }
++  return {box,face,line,flush,...finish};
++}
++
++const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
++const halfTurn=Math.PI/2;
++const columnX=.65;
++
++function canopy(b,x,main,signs,solid) {
++  const {box,face,line,alloy,rubber,lamp}=b;
++  const left=x-(main ? 4.18 : 2.85), right=x+2.85;
++  const span=right-left, mid=(left+right)/2;
++  const y=main ? 4.16 : 3.95;
++  // Profiled roof, purlins, rolled edge and longitudinal cable ladders.
++  box(mid,y+.076,0,span,.1,60,0x666861);
++  for(let z=-29.88;z<30;z+=.24) box(mid,y+.01,z,span,.055,.077,0x84837c);
++  for(let i=0;i<=8;i++) {
++    const px=left+i*span/8;
++    box(px,y-.1,0,.055,.18,60,frame);
++    box(px,y-.193,0,.13,.025,60,silver);
++  }
++  for(const px of [left,right]) {
++    box(px,y,0,.12,.38,60,ivory);
++    box(px,y-.2,0,.16,.06,60,teal);
++  }
++  if(main) for(const px of [-1.1,1.48]) {
++    box(px,y-.65,0,.28,.06,60,black,rubber);
++    for(const dx of [-.17,.17]) box(px+dx,y-.67,0,.025,.14,60,iron);
++    for(let z=-30;z<30;z+=.29) box(px,y-.73,z,.36,.026,.041,frame);
++    for(let z=-29;z<30;z+=3) {
++      for(const dx of [-.17,.17]) box(px+dx,y-.42,z,.016,.58,.016,dark);
++    }
++  }
++  for(let z=-28;z<=26;z+=6) {
++    if(main) solid(x,z,.54,.57);
++    box(x,.095,z,.54,.19,.57,0x76736b);
++    box(x,.204,z,.49,.038,.5,dark,alloy);
++    box(x,.39,z,.428,.36,.43,iron);
++    box(x,(y+.02)/2,z,.39,y-.55,.39,ivory);
++    box(x,1.28,z,.40,.1,.4,teal);
++    box(x,2.63,z,.4,.2,.4,teal);
++    for(const dx of [-1,1]) {
++      for(const dz of [-1,1]) box(x+dx*.208,.248,z+dz*.21,.04,.06,.04,silver,alloy);
++      line(vec(x+.13*dx,y-1.05,z),vec(x+dx*1.54,y-.44,z),.095,.12,frame);
++      line(vec(x+.13*dx,y-.99,z),vec(x+dx*1.54,y-.38,z),.11,.024,silver);
++      line(vec(x,y-.98,z+.16*dx),vec(x,y-.51,z+1.04*dx),.09,.12,iron);
++    }
++    // I-section rafter and column head plates.
++    box(mid,y-.345,z,span,.255,.07,frame);
++    for(const dy of [-.21,-.48]) box(mid,y+dy,z,span,.035,.24,0xb0aba1);
++    box(x,y-.58,z,.49,.19,.48,iron);
++    box(x,y-.705,z,.51,.06,.51,silver);
++    if(main) {
++      for(let i=-2;i<=2;i++) {
++        box(x+i*.08,2.84,z+.202,.046,.202,.009,red,undefined,-.58);
++        box(x-.202,2.84,z+i*.08,.009,.21,.041,red);
++      }
++      line(vec(x+.25,0,z),vec(x+.25,y-.12,z),.084,.084,frame,alloy,true);
++      for(const h of [.48,1.45,2.48,3.2]) box(x+.22,h,z,.17,.045,.115,dark);
++      face(x-.199,1.98,z,.24,1.20,signs.column,-halfTurn);
++      if((z+28)%12===0) {
++        face(x,2.04,z+.199,.32,.32,signs.emergency);
++        box(x,1.68,z+.22,.19,.27,.09,0xe4a534);
++        box(x,1.68,z+.279,.106,.105,.065,red,rubber,0,null,true);
++      } else face(x,1.93,z+.199,.21,1.07,signs.column);
++    }
++  }
++  for(const px of [left+.45,right-.45]) {
++    for(let z=-28.5;z<30;z+=3) {
++      for(const dz of [-.82,.82]) box(px,y-.45,z+dz,.028,.54,.029,dark);
++      box(px,y-.74,z,.285,.103,2.32,frame,alloy);
++      box(px,y-.794,z,.25,.015,2.24,ivory);
++      for(const dx of [-.065,.065])
++        line(vec(px+dx,y-.83,z-1.062),vec(px+dx,y-.83,z+1.062),.046,.046,0xf8faff,lamp,true);
++    }
++  }
++}
++
++function hanging(b,x,y,z,w,h,material) {
++  for(const s of [-1,1]) {
++    b.box(x+s*w*.37,(y+4+h/2)/2,z,.044,4-y-h/2,.044,dark);
++    b.face(x,y,z+s*.091,w,h,material,s===1?0:Math.PI);
++  }
++  b.box(x,y,z,w+.084,h+.084,.18,dark);
++  b.box(x,y+h/2+.052,z,w+.1,.038,.2,silver,b.alloy);
++}
++
++function bench(b,x,z) {
++  const {box,alloy,rubber}=b;
++  for(const dz of [-.85,.85]) {
++    box(x,.043,z+dz,.54,.086,.086,dark);
++    box(x,.218,z+dz,.1,.36,.083,iron);
++  }
++  box(x,.39,z,.23,.11,2.63,dark);
++  for(let i=-2;i<=2;i++) {
++    const p=z+i*.535;
++    const color=i===0 ? 0xe9b46e : 0xc87940;
++    box(x-.04,.49,p,.49,.113,.514,color,undefined,.04,null,true);
++    box(x+.19,.718,p,.112,.51,.51,color,undefined,-.18,null,true);
++    box(x+.22,.565,p,.063,.405,.068,dark);
++  }
++  for(let i=-2.5;i<=2.5;i+=2.5) {
++    box(x,.52,z+i*.536,.045,.265,.044,silver,alloy);
++    box(x-.023,.67,z+i*.536,.41,.045,.061,dark,rubber,0,null,true);
++  }
++}
++
++function cabinet(b,x,z,color,sign) {
++  const {box,face,alloy}=b;
++  box(x,.07,z,.7,.14,1.24,dark);
++  box(x,.97,z,.65,1.74,1.17,color);
++  box(x,1.855,z,.69,.052,1.224,iron,alloy);
++  box(x-.33,.972,z,.03,1.665,1.122,iron);
++  box(x-.352,.978,z,.023,1.64,1.10,color);
++  box(x-.375,1,z-.41,.044,.22,.048,silver,alloy);
++  for(let i=0;i<10;i++) box(x-.367,.225+i*.016,z,.015,.009,.66,dark);
++  for(const dy of [.34,1.56]) box(x-.365,dy,z+.54,.044,.086,.037,iron,alloy);
++  face(x-.365,1.42,z,.21,.12,sign,-halfTurn);
++}
++
++function caseDisplay(b,x,z,map) {
++  for(const side of [-1,1]){
++    b.box(x,.94,z+side*.84,.093,1.88,.093,iron);
++    b.box(x,.04,z+side*.84,.41,.08,.176,dark);
++    b.face(x+side*.072,1.37,z,1.59,1.19,map,halfTurn*side);
++  }
++  b.box(x,1.37,z,.14,1.31,1.74,dark);
++  b.box(x,2.04,z,.18,.055,1.85,frame,b.alloy);
++}
++
++function platformGates(b,signs,doors,train,contact) {
++  const {box,face,glass,alloy,lamp,rubber}=b;
++  // The existing train-side collision plane is at -3.325 m before
++  // player clearance. Gate hardware stays behind that plane.
++  const x=-3.382;
++  const entrances=doors.entrances.map(door=>({...door,z:train.position.z+door.z,door}))
++    .sort((a,b)=>a.z-b.z);
++  for(const [index,{z,car,door}] of entrances.entries()) {
++    const leaves=[];
++    for(const side of [-1,1]) {
++      const p=z+side*1.172;
++      box(x,.575,p,.106,1.124,.52,ivory);
++      box(x,.069,p,.112,.092,.56,dark,rubber);
++      box(x,1.146,p,.116,.065,.57,silver,alloy);
++      box(x,.957,p,.112,.117,.52,red);
++      box(x,.58,p-side*.23,.115,1.11,.058,black,rubber);
++      box(x+.048,1.138,p,.022,.042,.175,black);
++      box(x+.06,1.14,p,.009,.017,.138,0x97ffd3,lamp);
++      box(x+.055,.6,p,.009,.041,.042,dark,alloy);
++      for(let j=0;j<8;j++) box(x+.056,.156+.014*j,p,.009,.007,.21,iron);
++      if(side===1) face(x+.06,.956,p,.32,.12,signs.cars[car-1],halfTurn);
++      contact(x,p,.12,.5);
++      const motion={side,parts:[]};
++      leaves.push(motion);
++      const leafZ=z+side*.456;
++      box(x,.579,leafZ,.022,.75,.86,0x749aa6,glass,0,motion);
++      for(const h of [.15,1.015]) {
++        box(x,h,leafZ,.074,.14,.912,ivory,undefined,0,motion);
++        box(x,h,leafZ,.076,.057,.912,red,undefined,0,motion);
++      }
++      box(x,.57,z+side*.021,.055,.9,.041,black,rubber,0,motion);
++      box(x,.57,z+side*.052,.048,.87,.024,0xffbb47,undefined,0,motion);
++      box(x,.57,z+side*.879,.05,.87,.044,silver,alloy,0,motion);
++    }
++    door.placeGate=amount=>{
++      for (const {side,parts} of leaves) for (const {mesh,i,matrix,z} of parts) {
++        matrix.elements[14]=z+side*amount*.86;
++        mesh.setMatrixAt(i,matrix);
++        mesh.instanceMatrix.needsUpdate=true;
++      }
++    };
++    const start=z+1.43, end=entrances[index+1] ? entrances[index+1].z-1.43 : 18;
++    const len=end-start, mid=(start+end)/2;
++    box(x,.112,mid,.086,.113,len,ivory);
++    box(x,1,mid,.092,.22,len,ivory);
++    box(x,1.116,mid,.098,.03,len,iron,alloy);
++    box(x,.983,mid,.098,.076,len,red);
++    box(x,.918,mid,.099,.012,len,red);
++    for(let t=start+.06;t<end;t+=.124) box(x,.53,t,.057,.74,.035,ivory);
++    // Queue lines and painted boarding direction on the platform.
++    for(const s of [-1,1]) {
++      box(-1.92,.003,z+s*.79,.92,.004,.03,ivory);
++      box(-1.38,.003,z+s*.79,.067,.004,.03,ivory);
++    }
++    box(-2.29,.003,z,.215,.004,.65,red);
++    face(-2.29,.006,z,.205,.59,signs.cars[car-1],0,-halfTurn);
++  }
++  box(-3.025,.002,0,.044,.004,60,iron,rubber);
++  for(let z=-29.96;z<30;z+=.1) box(-3.025,.005,z,.04,.004,.014,black,rubber);
++}
++
++function neighborhood(b) {
++  const {box,alloy}=b;
++  const random=randomSource(319);
++  // Service streets behind the opposing platform, stepping up toward town.
++  function building(x,z,w,d,levels,front) {
++    const h=levels*3.1;
++    const color=[0xdbd4c5,0xbbb8b0,0xe3d5bd,0xc9c3b7][Math.floor(random()*4)];
++    box(x,h/2-1,z,w,h,d,color);
++    box(x,h-1,z,w+.33,.32,d+.33,silver);
++    box(x+.3,h,z,2.6,2,2.2,frame);
++    const span=front ? w : d;
++    for(let j=0;j<levels;j++) {
++      const y=.59+j*3.1;
++      for(let k=-span/2+1;k<span/2-.3;k+=1.86) {
++        const px=front ? x+k : x+w/2+.02, pz=front ? z+d/2+.02 : z+k;
++        box(px,y,pz,front?1.56:.075,1.88,front?.075:1.56,random()<.18?0xcab287:0x657782,alloy);
++        box(px+.04,y,pz+.04,front?.048:.12,1.9,front?.12:.048,frame);
++      }
++      box(front?x:x+w/2,y-1.14,front?z+d/2:z,front?w:.69,.14,front?.69:d,ivory);
++    }
++  }
++  for(let i=-4;i<=4;i++) building(-21-random()*4,i*12,8,10,3+Math.floor(random()*4),false);
++  for(let i=-4;i<4;i++) building(i*12,-63-random()*15,10,10,4+Math.floor(random()*8),true);
++  for(let i=-8;i<9;i++) {
++    const h=12+random()*32;
++    box(i*11,h/2,-93-random()*18,10,h,10,0xbab8b5);
++  }
++}
++
++export function architecture(scene,doors,train,shelter,contact) {
++  const b=builder(scene,finishes());
++  const {box,face,alloy}=b;
++  const signs=stationSigns();
++  const poster=posters();
++  function solid(x,z,w,d) {
++    const bounds=new THREE.Mesh(new THREE.BoxGeometry(w,1,d));
++    bounds.position.set(x,.5,z);
++    bounds.updateMatrixWorld();
++    shelter.solids.push(bounds);
++    contact(x,z,w,d);
++  }
++  canopy(b,columnX,true,signs,solid);
++  canopy(b,-12.97,false,signs,solid);
++  for(const z of [-21,3,22]) {
++    hanging(b,-1.29,2.79,z,2.95,.74,signs.departures);
++    hanging(b,2.04,2.76,z,2.18,.46,signs.exit);
++  }
++  for(const z of [-19,-4,11,26]) {
++    box(-11.15,2.67,z,.135,.7,2.56,iron);
++    face(-11.079,2.67,z,2.45,.69,signs.name,halfTurn);
++    for(const side of [-1,1]) box(-11.15,3.4,z+side*.97,.055,.92,.055,dark);
++    caseDisplay(b,-13.23,z-2.75,poster);
++    bench(b,-12.45,z+1.55);
++  }
++  for(const z of [-24,-12,5.6,23.6]) {
++    bench(b,.69,z);
++    solid(.69,z,.57,2.7);
++  }
++  for(const z of [9.88,-20.14]) {
++    caseDisplay(b,.64,z,poster);
++    solid(.64,z,.29,1.89);
++  }
++  for(const z of [14.08,-15.92]) {
++    for(const [dz,color] of [[0,ivory],[-1.29,0x28747c]]) {
++      cabinet(b,.64,z+dz,color,signs.danger);
++      solid(.64,z+dz,.75,1.25);
++    }
++  }
++  for(const z of [-17,1,19]) {
++    box(.46,2.75,z,.16,.65,2.12,dark);
++    face(.377,2.75,z,2.06,.58,signs.name,-halfTurn);
++    for(const side of [-1,1]) box(.46,3.55,z+side*.85,.04,.98,.04,iron);
++  }
++  platformGates(b,signs,doors,train,contact);
++  // Opposite platform and second running line.
++  box(-13,-.646,0,6,1.3,60,frame);
++  box(-10.51,.009,0,.31,.016,60,0xf9bb27);
++  for(const x of [-9.31,-5.81,-4.29,-7.79]) {
++    box(x,-1.04,0,.154,.046,106,iron,alloy);
++    box(x,-.965,0,.066,.135,106,0x896049,alloy);
++    box(x,-.899,0,.105,.056,106,silver,alloy);
++    for(let z=-39;z<40;z+=.65) box(x,-1.046,z,.35,.064,.114,iron,alloy);
++  }
++  neighborhood(b);
++  b.flush();
++}
+diff --git a/src/coast.js b/src/coast.js
+index 4497bed..a934bf4 100644
+--- a/src/coast.js
++++ b/src/coast.js
+@@ -84,7 +84,13 @@ const skyColor = `
+     float shafts = texture2D(noiseMap,normalize(ray-sun+.00001).zy*.34).r;
+     color += bay * vec3(.23,.156,.043)*shafts*exp(-3.8*d);
+     color += daylight.z * vec3(.48,.32,.18);
+-    float radius = mix(.066,.049,bay);
++    if (bay < .5) {
++      vec3 air = mix(vec3(.99,.91,.78), vec3(.31,.60,.84), smoothstep(.0,.50,h));
++      vec3 vapor = mix(vec3(.82,.82,.82), vec3(1.,.98,.92), edge);
++      color = mix(air,vapor,cover*.86) + vec3(1.,.67,.30)*light*.56;
++      color += vec3(1.,.84,.60)*exp(-18.*d);
++    }
++    float radius = mix(.021,.049,bay);
+     return mix(color,vec3(1.,1.,.95),1.-smoothstep(radius-.002,radius+.002,d));
+   }`;
+ 
+@@ -132,9 +138,9 @@ const seaColor = `
+       // Cool, translucent shallows, then sky colour at grazing angles.
+       water = mix(vec3(.13,.26,.39),vec3(.29,.47,.60),slope);
+       water += vec3(.12,.025,.11)*smoothstep(4.,22.,dist);
+-      water = mix(water,vec3(.69,.46,.59),smoothstep(13.,133.,dist));
+-      water = mix(water,vec3(.94,.56,.54),.54*smoothstep(110.,365.,dist));
+-      water = mix(water,vec3(.36,.28,.48),.55*shade*step(.0,horizon.x)*smoothstep(.0,.08,ridge));
++      water = mix(water,vec3(.48,.66,.74),smoothstep(13.,133.,dist));
++      water = mix(water,vec3(.88,.82,.70),.54*smoothstep(110.,365.,dist));
++      water = mix(water,vec3(.29,.43,.51),.55*shade*step(.0,horizon.x)*smoothstep(.0,.08,ridge));
+       water += vec3(.32,.13,.075)*light + vec3(.20,.16,.105)*glint;
+ 
+       // A broad apricot reflection with a narrower broken path of gold below the sun.
+@@ -270,7 +276,7 @@ function atmosphere(scene, sun, rockMap, skyline) {
+ export function headland(scene, start, end, radius, height, color, random, profile, skyline) {
+   const points = [], faces = [], colors = [];
+   const ridgeColor = new THREE.Color(color);
+-  const haze = ridgeColor.clone().lerp(new THREE.Color(0xffaea0), radius>200 ? .46 : .33);
++  const haze = ridgeColor.clone().lerp(new THREE.Color(radius > 200 ? 0xffaea0 : 0xe4dad0), radius>200 ? .46 : .33);
+   let variation = 0;
+   for (let i = 0; i <= 160; i++) {
+     const t = i / 160, angle = start + t * (end - start);
+@@ -309,46 +315,62 @@ export function headland(scene, start, end, radius, height, color, random, profi
+ }
+ 
+ export function createCoast(scene, station) {
+-  const sun = new THREE.Vector3(.106, .204, -1).normalize();
++  const sun = new THREE.Vector3(1, .53, -1.35).normalize();
+   const rockMap = shoals(station, randomSource(402));
+   const skyline = new Uint8Array(384);
+   coastalPlants(station, randomSource(248));
+   const random = randomSource(107);
+   const headlands = new THREE.Group();
+   station.add(headlands);
+-  headland(headlands, -.94, .017, 131, 14, 0xad7990, random);
+-  headland(headlands, .37, .84, 193, 15, 0xb77991, random,
++  headland(headlands, -.94, .017, 131, 14, 0xa4b3b5, random);
++  headland(headlands, .37, .84, 193, 15, 0xa6b3b5, random,
+     [0,.07,.16,.39,.35,.5,.66,.85,.97,.96,.72,.51,.39,.21,.13,.05,0], skyline);
+-  headland(headlands, 1.16, 1.79, 193, 22, 0x966d90, random,
++  headland(headlands, 1.16, 1.79, 193, 22, 0x97aaaf, random,
+     [0,.19,.24,.36,.63,.71,.63,.8,.98,.91,.78,.52,.46,.52,.58,.32,.16,.14,.05,0], skyline);
+-  headland(headlands, 2.3, 6.19, 92, 17, 0x806888, random);
++  headland(headlands, 2.3, 6.19, 92, 17, 0x87999a, random);
+ 
+   // Overlapping ridges at different distances leave stretches of open horizon.
+-  headland(headlands, .58, .96, 128, 6, 0x785c81, random,
++  headland(headlands, .58, .96, 128, 6, 0x6c8b91, random,
+     [0,.1,.19,.24,.57,.91,1,.91,.54,.49,.28,.37,.2,.06,0], skyline);
+-  headland(headlands, 1.36, 1.86, 128, 9, 0x5b507a, random,
++  headland(headlands, 1.36, 1.86, 128, 9, 0x70878c, random,
+     [0,.13,.24,.44,.47,.64,.87,.93,.74,.83,.7,.4,.28,.31,.22,.12,.05,0], skyline);
+-  headland(headlands, 2.03, 2.23, 128, 5, 0x796087, random,
++  headland(headlands, 2.03, 2.23, 128, 5, 0x648488, random,
+     [0,.11,.22,.35,.74,1,.78,.47,.43,.23,.14,0], skyline);
+ 
+   const sky = atmosphere(scene, sun, rockMap, linearMap(skyline,skyline.length,1));
+-  scene.fog = new THREE.FogExp2(0xffb093, .017);
+-  scene.add(new THREE.HemisphereLight(0xffe2ff, 0xbfb5f0, 1.25));
+-  const sunset = new THREE.DirectionalLight(0xffb566, 6.3);
+-  sunset.target.position.set(0, 1, 10);
++  scene.fog = new THREE.FogExp2(0xf5dfc9, .021);
++  const bounce = new THREE.HemisphereLight(0xcbd9ef, 0xe4cfb6, 1.18);
++  scene.add(bounce);
++  const sunset = new THREE.DirectionalLight(0xffdbab, 6.1);
++  sunset.target.position.set(0, 1, 0);
+   // Light from the seaward limb of the low sun.
+   sunset.position.copy(sunset.target.position).addScaledVector(sun, 80);
+-  sunset.position.x += 4.8;
++
+   sunset.castShadow = true;
+   const shadow = sunset.shadow;
+-  Object.assign(shadow.camera, { left: -18, right: 18, bottom: -10, top: 10, near: 10, far: 140 });
++  // Align the long shadow-map axis with the platform projected onto the light plane.
++  shadow.camera.up.set(-sun.y,sun.x,0).normalize();
++  Object.assign(shadow.camera, { left: -35, right: 35, bottom: -9, top: 9, near: 43, far: 117 });
+   shadow.camera.updateProjectionMatrix();
+-  shadow.mapSize.set(2048, 1024);
+-  shadow.bias = -.00009;
+-  shadow.normalBias = .015;
+-  shadow.radius = 2;
++  shadow.mapSize.set(4096, 1024);
++  shadow.bias = -.000035;
++  shadow.normalBias = .009;
++  shadow.radius = 1.5;
+   scene.add(sunset, sunset.target);
+-  return { ...sky, headlands };
++  let atSea = false;
++  return { ...sky, headlands, setSeaView(coast) {
++    sky.setSeaView(coast);
++    if (atSea === !!coast) return;
++    atSea = !!coast;
++    scene.fog.color.set(atSea ? 0xffb093 : 0xf5dfc9);
++    scene.fog.density = atSea ? .017 : .021;
++    bounce.color.set(atSea ? 0xffe2ff : 0xcbd9ef);
++    bounce.groundColor.set(atSea ? 0xbfb5f0 : 0xe4cfb6);
++    bounce.intensity = atSea ? 1.25 : 1.18;
++    sunset.color.set(atSea ? 0xffb566 : 0xffdbab);
++    sunset.intensity = atSea ? 6.3 : 6.1;
++  }};
++
+ }
+ 
+ // Low planting outside the railing, plus the shrubs along the track retaining wall.
+@@ -366,14 +388,8 @@ function coastalPlants(scene, random) {
+     }
+   }
+   for (let z=-24; z<34; z+=1.32) {
+-    bank(-9.17,1,z,.54+random()*.49,false);
+-    if (z > 2 && z < 34) bank(-10.55,1.55,z,1.5+random()*1.36,false);
+     if (z<12 || (z>19.5 && z<30)) bank(4.02,-.18,z,.35+random()*.33,z>18);
+   }
+-  for (let z=13; z<33; z+=.83) {
+-    bank(-8.42,1.09,z,.39+random()*.16,true);
+-    bank(-8.29,-1.15,z,.34+random()*.26,false);
+-  }
+   for (let z=12.6; z<19.6; z+=.54) bank(8.03,-.14,z,.33+random()*.18,z>18);
+   for (const z of [12.26,19.75]) {
+     for (let x=4; x<7.9; x+=.74) bank(x,-.14,z,.36+random()*.19,z>19);
+diff --git a/src/doors.js b/src/doors.js
+index 00101e1..422d0dd 100644
+--- a/src/doors.js
++++ b/src/doors.js
+@@ -39,9 +39,11 @@ export function createDoorways(scene, train, carCenters, offsets, template, inte
+           batch.instanceMatrix.needsUpdate = true;
+         }
+       }
++      if (progress > 0 || glow.visible) doors[index].placeGate?.(amount);
+       glow.visible = progress > 0;
+       glow.material.opacity = amount;
+     }
++    glow.visible = false;
+     place(0);
+     return { z, car, open: false, progress: 0, place };
+   });
+@@ -59,6 +61,7 @@ export function createDoorways(scene, train, carCenters, offsets, template, inte
+     update(position, seconds) {
+       const dx = position.x - (train.position.x+1.6);
+       let nearby;
++      this.gatesMoved = false;
+       for (const door of doors) {
+         const dz = position.z - (train.position.z + door.z);
+         if (Math.abs(dz) < 1.25 && dx*dx + dz*dz < 2.65**2) nearby = door;
+@@ -68,6 +71,7 @@ export function createDoorways(scene, train, carCenters, offsets, template, inte
+         const step = (door.open ? 1 : -1) * seconds / 1.15;
+         door.progress = THREE.MathUtils.clamp(door.progress+step, 0, 1);
+         door.place(door.progress);
++        this.gatesMoved = true;
+       }
+       // Draw the shared cabin through any open entrance, or from inside
+       // even when a passenger has closed all the doors.
+diff --git a/src/main.js b/src/main.js
+index 05b9065..550a508 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -4,7 +4,7 @@ import { cabin } from './carriage.js';
+ import { createStation } from './station.js';
+ 
+ const scene = new THREE.Scene();
+-const camera = new THREE.PerspectiveCamera(64, 1, 0.1, 600);
++const camera = new THREE.PerspectiveCamera(56, 1, 0.1, 600);
+ camera.position.set(-1.22, 1.54, 28.45); // The original player's eye height.
+ camera.rotation.order = 'YXZ'; // Turn around world up before looking up or down.
+ 
+@@ -14,7 +14,11 @@ const renderer = new THREE.WebGLRenderer({
+   antialias: true,
+ });
+ 
+-// Cache the sunset shadows except while the train moves.
++// Tone-map the lit platform. The ride shaders supply their own display colors.
++renderer.toneMapping = THREE.NeutralToneMapping;
++renderer.toneMappingExposure = 1.06;
++
++// Refresh static shadows only for movement on the platform tracks.
+ renderer.shadowMap.enabled = true;
+ renderer.shadowMap.type = THREE.PCFShadowMap;
+ renderer.shadowMap.autoUpdate = false;
+@@ -497,9 +501,16 @@ function frame(time) {
+     if (previousCar !== carNumber()) showInput();
+   }
+ 
++  const targetFov = passenger ? 64 : 56;
++  if (camera.fov !== targetFov) {
++    camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 7, seconds);
++    if (Math.abs(camera.fov - targetFov) < .01) camera.fov = targetFov;
++    camera.updateProjectionMatrix();
++  }
+   updateSeat(seconds);
+   if (passenger && trainState !== 'riding') placePassengerCamera();
+   const nextDoor = updateTrain(seconds);
++  if (doors.gatesMoved) renderer.shadowMap.needsUpdate = true;
+   const canSit = !nextDoor && adjacentSeat();
+   seatHint.hidden = !seat && !canSit;
+   const action = seat?.seated ? 'Stand' : 'Sit by window';
+@@ -524,6 +535,7 @@ function frame(time) {
+     }
+     if (boardingHint.textContent !== hint) boardingHint.textContent = hint;
+   }
++  renderer.toneMapping = passenger && route.atSea ? THREE.NoToneMapping : THREE.NeutralToneMapping;
+   route.setView(!!passenger && trainState === 'riding', camera.position.z);
+   document.body.classList.toggle('riding', !!seat?.seated && trainState === 'riding' && time > controlsUntil);
+   if (passenger && trainState === 'riding' && !reducedMotion.matches) drawRide();
+@@ -533,6 +545,8 @@ function frame(time) {
+ // Optional local preview link. Use the normal seat and aisle so F, T and
+ // walking work exactly as they do after boarding through the platform doors.
+ if (location.hash === '#window') {
++  camera.fov = 64;
++  camera.updateProjectionMatrix();
+   passenger = new THREE.Vector3(0, 1.54, centers[0] + cabin.bayCenter - cabin.seatPitch);
+   camera.rotation.y = -Math.PI/2 - .082;
+   camera.rotation.x = .036;
+@@ -542,4 +556,14 @@ if (location.hash === '#window') {
+   showInput();
+ }
+ 
++// View down the platform during the same automated round trip as T.
++if (location.hash === '#platform') {
++  camera.position.set(-1.14,1.54,17.35);
++  camera.rotation.x = -.165;
++  trainState='closing';
++  updateTrain(0);
++  updateTrain(8.5);
++  showInput();
++}
++
+ renderer.setAnimationLoop(frame);
+diff --git a/src/materials.js b/src/materials.js
+index 7820624..f5185b1 100644
+--- a/src/materials.js
++++ b/src/materials.js
+@@ -40,29 +40,30 @@ function grain(stretch) {
+   return map;
+ }
+ 
+-const aggregate = grain(1);
++export const aggregate = grain(1);
+ const grainMap = grain(17);
+ 
+ export function concrete(width, length) {
+   const map = aggregate.clone();
++  map.anisotropy = 8;
+   map.repeat.set(width / 2, length / 2);
+-  return new THREE.MeshPhongMaterial({
+-    color: 0xb4a7a4, map, bumpMap: map, bumpScale: .026, specular: 0x86686a, shininess: 31,
++  return new THREE.MeshStandardMaterial({
++    color: 0xb7b5ad, map, bumpMap: map, bumpScale: .003, roughness: .84,
+   });
+ }
+ 
+-export const steel = new THREE.MeshPhongMaterial({
+-  color: 0x524e58, specular: 0x9691a3, shininess: 55, map: aggregate,
++export const steel = new THREE.MeshStandardMaterial({
++  color: 0x6b7679, metalness: .31, roughness: .46, map: aggregate,
+ });
+-export const edge = new THREE.MeshPhongMaterial({
+-  color: 0x958987, specular: 0xd3bcb5, shininess: 70, map: aggregate,
++export const edge = new THREE.MeshStandardMaterial({
++  color: 0xaeb4b5, metalness: .4, roughness: .33, map: aggregate,
+ });
+-export const wood = new THREE.MeshPhongMaterial({
+-  color: 0xe79a59, map: grainMap, specular: 0x624132, shininess: 30,
++export const wood = new THREE.MeshStandardMaterial({
++  color: 0xbb7442, map: grainMap, roughness: .62,
+ });
+ export const bulb = new THREE.MeshBasicMaterial({ color: 0xfff3bc });
+-export const paving = new THREE.MeshPhongMaterial({ color: 0xffb526, map: aggregate });
+-export const ridge = new THREE.MeshPhongMaterial({ color: 0xffcb47, map: aggregate });
++export const paving = new THREE.MeshStandardMaterial({ color: 0xffb526, map: aggregate });
++export const ridge = new THREE.MeshStandardMaterial({ color: 0xffcb47, map: aggregate });
+ 
+ const halo = canvasTexture(128, 128, paint => {
+   const light = paint.createRadialGradient(64, 64, 0, 64, 64, 64);
+diff --git a/src/platform.js b/src/platform.js
+new file mode 100644
+index 0000000..829bdce
+--- /dev/null
++++ b/src/platform.js
+@@ -0,0 +1,123 @@
++import * as THREE from 'three';
++import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
++import { randomSource } from './coast.js';
++import { canvasTexture, aggregate } from './materials.js';
++
++// One repeating slab field, plus a low resolution, nonrepeating map of
++// ambient visibility. BoxGeometry maps the top face from near to far in V.
++export function platformFinish() {
++  const random = randomSource(349);
++  const map = canvasTexture(1024,1024,ctx => {
++    ctx.drawImage(aggregate.image,0,0,1024,1024);
++    for (let i=0; i<8; i++) {
++      for (let j=0; j<6; j++) {
++        const x=i*128, y=j*1024/6, h=1024/6;
++        ctx.fillStyle = 'rgba(63,54,44,' + (.06+random()*.10) + ')';
++        ctx.fillRect(x,y,128,h);
++        for (let k=0; k<6; k++) {
++          ctx.strokeStyle='rgba(43,40,36,' + (k ? .035 : .54) + ')';
++          ctx.lineWidth=k===0 ? 1.45 : 1;
++          ctx.strokeRect(x+k,y+k,128-2*k,h-2*k);
++        }
++        ctx.fillStyle='#fff8eb65';
++        ctx.fillRect(x+1,y+1,126,1);
++        ctx.fillRect(x+1,y+1,1,h-2);
++        for (let k=0; k<100; k++) {
++          ctx.fillStyle=k%5 ? '#493e3230':'#e5e0ce5e';
++          ctx.fillRect(x+random()*128,y+random()*h,(random()+.4)*1.6,1.3);
++        }
++      }
++    }
++  });
++  map.wrapS = map.wrapT = THREE.RepeatWrapping;
++  map.repeat.set(2,60/3.6);
++  map.anisotropy = 8;
++  const aoMap = canvasTexture(256,2048,ctx => {
++    ctx.scale(256/7.2,2048/60);
++    ctx.translate(3.6,30);
++    const sky = ctx.createLinearGradient(-3.6,0,3.6,0);
++    for (const [stop,color] of [[0,'#787878'],[.12,'#bababa'],[.5,'#aaa'],[.88,'#eee'],[1,'#aaa']]) {
++      sky.addColorStop(stop,color);
++    }
++    ctx.fillStyle=sky;
++    ctx.fillRect(-3.6,-30,7.2,60);
++  });
++  aoMap.colorSpace = THREE.NoColorSpace;
++  const ctx = aoMap.image.getContext('2d');
++  function contact(x,z,w,d) {
++    for (const [blur,opacity] of [[.75,.28],[.28,.48],[.075,.76]]) {
++      ctx.shadowBlur = blur*34;
++      ctx.shadowColor = 'rgba(0,0,0,'+opacity+')';
++      ctx.fillStyle = '#181818';
++      ctx.fillRect(x-w/2,z-d/2,w,d);
++    }
++    aoMap.needsUpdate = true;
++  }
++  const material = new THREE.MeshStandardMaterial({
++    color:0xbab4a8, map, aoMap, bumpMap:map, bumpScale:.0065,
++    roughness:.9, roughnessMap:map,
++  });
++  return { material, contact };
++}
++
++// 300 mm modules. Keep the small warning studs in short independently
++// culled sections, and use the ribbed path away from the platform edge.
++export function tactilePath(scene) {
++  const dots = [], ribs = [];
++  for (let i=-2;i<=2;i++) {
++    ribs.push(new THREE.BoxGeometry(.023,.006,.268).translate(i*.055,.013,0));
++    for (let j=-2;j<=2;j++) {
++      dots.push(new THREE.CylinderGeometry(.011,.016,.007,7,1,true).translate(i*.055,.013,j*.055));
++      dots.push(new THREE.CircleGeometry(.011,7).rotateX(-Math.PI/2).rotateY(Math.PI/2).translate(i*.055,.0165,j*.055));
++    }
++  }
++  const tile = new THREE.BoxGeometry(.297,.01,.297).translate(0,.005,0);
++  const buttons = mergeGeometries(dots), bars = mergeGeometries(ribs);
++  const paint = new THREE.MeshStandardMaterial({color:0xffbd1b,roughness:.6,map:aggregate});
++  const top = new THREE.MeshStandardMaterial({color:0xffcf40,roughness:.48,map:aggregate});
++  const matrix = new THREE.Matrix4();
++  function strip(geo,finish,x,z,n,across=false) {
++    const mesh = new THREE.InstancedMesh(geo,finish,n);
++    for (let i=0;i<n;i++) {
++      matrix.makeRotationY(across ? Math.PI/2 : 0);
++      mesh.setMatrixAt(i,matrix.setPosition(x+(across ? .3*i : 0),0,z+(across ? 0 : .3*i)));
++    }
++    mesh.receiveShadow = true;
++    scene.add(mesh);
++  }
++  for (const x of [-2.63,2.58]) strip(tile,paint,x,-29.85,200);
++  for (let z=-30;z<30;z+=12) strip(buttons,top,-2.63,z+.15,40);
++  strip(bars,top,2.58,-29.85,153);
++  strip(buttons,top,2.58,16.05,1);
++  strip(bars,top,2.58,16.35,46);
++  strip(tile,paint,2.88,16.05,11,true);
++  strip(bars,top,2.88,16.05,10,true);
++  strip(buttons,top,5.88,16.05,1);
++}
++
++// Coarse crushed stone with irregular angular grains and dark interstices.
++export function ballast() {
++  const random = randomSource(1034);
++  const map = canvasTexture(512,512,ctx=>{
++    ctx.fillStyle='#393532';
++    ctx.fillRect(0,0,512,512);
++    for(let i=0;i<11000;i++) {
++      const x=random()*512, y=random()*512, r=2+random()*4;
++      const b=52+Math.floor(88*random());
++      ctx.fillStyle='rgb('+b+','+(b-4)+','+(b-9)+')';
++      ctx.strokeStyle='#242324a0';
++      ctx.beginPath();
++      ctx.moveTo(x-r,y);
++      ctx.lineTo(x-r*.4,y-r);
++      ctx.lineTo(x+r,y-r*.5);
++      ctx.lineTo(x+r*.54,y+r*.73);
++      ctx.closePath();
++      ctx.fill();
++      ctx.stroke();
++    }
++  });
++  map.wrapS=map.wrapT=THREE.RepeatWrapping;
++  map.repeat.set(3.5,54);
++  map.anisotropy=4;
++  return new THREE.MeshStandardMaterial({map,bumpMap:map,bumpScale:.013,roughness:.92});
++}
+diff --git a/src/signs.js b/src/signs.js
+new file mode 100644
+index 0000000..a12136d
+--- /dev/null
++++ b/src/signs.js
+@@ -0,0 +1,133 @@
++import * as THREE from 'three';
++import { canvasTexture } from './materials.js';
++
++const white='#f4f5ed', ink='#192832', orange='#ed6027', yellow='#ffd13e';
++
++function artwork(w,h,draw) {
++  const map = canvasTexture(w,h,ctx=>{
++    function rect(color,x,y,width,height) {
++      ctx.fillStyle=color;
++      ctx.fillRect(x,y,width,height);
++    }
++    function text(label,x,y,size,color=white,align='left',weight=700) {
++      ctx.font=weight+' '+size+'px "Noto Sans CJK JP","Yu Gothic",sans-serif';
++      ctx.textAlign=align;
++      ctx.fillStyle=color;
++      ctx.fillText(label,x,y);
++    }
++    function roundel(x,y,r) {
++      ctx.fillStyle=white;
++      ctx.beginPath();
++      ctx.arc(x,y,r,0,Math.PI*2);
++      ctx.fill();
++      ctx.lineWidth=r*.16;
++      ctx.strokeStyle=orange;
++      ctx.stroke();
++      text('A',x,y-r*.08,r*.63,ink,'center');
++      text('07',x,y+r*.58,r*.75,ink,'center');
++    }
++    draw(rect,text,roundel);
++  });
++  map.anisotropy=8;
++  return new THREE.MeshBasicMaterial({map,toneMapped:false});
++}
++
++export function stationSigns() {
++  const departures = artwork(1536,384,(rect,text)=>{
++    rect('#12191e',0,0,1536,384);
++    rect(white,0,0,282,384);
++    rect(orange,0,0,282,31);
++    text('1',141,254,268,ink,'center',900);
++    text('のりば',141,343,48,ink,'center');
++    rect('#26363e',294,0,1242,108);
++    text('海岸線',323,77,62);
++    text('Coast Line',543,76,43);
++    text('海浜公園・港方面',1489,76,54,white,'right');
++    rect('#080f11',297,120,1239,264);
++    rect('#314039',302,250,1224,3);
++    for (const [row,time,jp,en,service,color] of [
++      [0,'17:25','海浜公園','Kaihin-kōen','普通','#ff934f'],
++      [1,'17:30','みなと','Minato','快速','#ff7441'],
++    ]) {
++      const y=214+row*132;
++      text(time,325,y,87,'#ffb54d');
++      text(service,625,y,76,color);
++      text(jp,850,y,78,'#ffb54d');
++      text(en,1496,y-4,46,'#ffcf7a','right',500);
++    }
++    for (let x=300;x<1536;x+=5) rect('#03060968',x,122,1,260);
++    for (let y=122;y<384;y+=5) rect('#03060968',299,y,1237,1);
++  });
++  const name = artwork(1024,288,(rect,text,roundel)=>{
++    rect(white,0,0,1024,288);
++    roundel(110,92,65);
++    text('アストラ',512,101,100,ink,'center');
++    text('Astra',512,161,53,ink,'center');
++    rect(orange,0,181,1024,36);
++    text('◀',20,211,31);
++    text('▶',1001,211,31,white,'right');
++    text('みなと   Minato',24,269,38,ink);
++    text('海浜公園   Kaihin-kōen',995,269,38,ink,'right');
++  });
++  const column = artwork(176,896,(rect,text,roundel)=>{
++    rect(white,0,0,176,896);
++    rect(orange,0,0,176,33);
++    roundel(88,136,63);
++    [...'アストラ'].forEach((c,i)=>text(c,88,340+i*129,117,ink,'center'));
++    text('Astra',88,839,53,ink,'center');
++    rect(orange,0,865,176,31);
++  });
++  const exit = artwork(896,192,(rect,text)=>{
++    rect(yellow,0,0,896,192);
++    text('→',28,149,158,ink);
++    text('出口',223,139,116,ink);
++    text('Exit',505,134,80,ink);
++    rect(ink,721,20,152,152);
++    for (let i=0;i<4;i++) rect(white,738+28*i,125-26*i,32,14);
++  });
++  const emergency=artwork(256,256,(rect,text)=>{
++    rect('#bd2823',0,0,256,256);
++    text('SOS',128,109,108,white,'center',900);
++    text('非常停止',128,187,53,white,'center');
++    text('Emergency',128,231,34,white,'center');
++  });
++  const danger=artwork(256,144,(rect,text)=>{
++    rect(yellow,0,0,256,144);
++    text('⚡ 高電圧',128,71,55,ink,'center');
++    text('危 険',128,127,44,ink,'center');
++  });
++  const cars=[1,2,3].map(n=>artwork(384,144,(rect,text)=>{
++    rect(ink,0,0,384,144);
++    rect(orange,0,0,16,144);
++    text(n,79,112,116,white,'center');
++    text('号車',142,70,62);
++    text('Car '+n,145,125,42);
++  }));
++  return {departures,name,column,exit,emergency,danger,cars};
++}
++
++// Original travel posters in the glazed cases beside the waiting seats.
++export function posters() {
++  return artwork(768,576,(rect,text)=>{
++    rect('#203841',0,0,768,576);
++    rect('#ecd8ad',389,0,379,576);
++    rect('#e4ac66',14,129,355,349);
++    text('アストラの海へ',193,84,44,white,'center');
++    text('ASTRA    •    BAY',193,546,34,white,'center');
++    text('●',194,343,192,'#ffefd0','center');
++    for (let i=0;i<8;i++) {
++      const y=339+14*i;
++      rect(i%2 ? '#326370' : '#48858a',14,y,355,14);
++      rect('#fedda1',148+i%2*36,y,70,5);
++    }
++    text('沿 線 散 歩',579,294,54,ink,'center');
++    text('秋の旅',579,399,92,'#a73720','center');
++    text('あすとら鉄道',579,526,39,ink,'center');
++    for(let i=0;i<5;i++) {
++      const x=443+68*i, y=136+36*Math.sin(3.9*i);
++      rect('#543c30',x-2,0,4,y);
++      text('●',x,y+22,85,'#b52c16','center');
++      text('祭',x,y+8,40,white,'center');
++    }
++  });
++}
+diff --git a/src/station.js b/src/station.js
+index 4d90d79..18dec33 100644
+--- a/src/station.js
++++ b/src/station.js
+@@ -1,3 +1,5 @@
++import { platformFinish, tactilePath, ballast } from './platform.js';
++import { architecture } from './architecture.js';
+ import * as THREE from 'three';
+ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+@@ -5,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
+ import { makeTrain } from './train.js';
+ import { createCoast } from './coast.js';
+ import { createSeaside } from './scenery.js';
+-import { bulb, canvasTexture, concrete, edge, flare, paving, ridge, steel, wood } from './materials.js';
++import { bulb, canvasTexture, concrete, edge, flare, steel, wood } from './materials.js';
+ 
+ // Sizes are [width, height, depth]. Positions are [x, y, z] at the box center.
+ function box(parent, size, position, color, rounding = 0) {
+@@ -85,41 +87,6 @@ function stationSign(parent) {
+   }
+ }
+ 
+-function tactilePath(scene) {
+-  // Flush modules and low raised ribs, with a field of dots at each junction.
+-  const tiles = [], ribs = [], dots = [];
+-  function tile(x, z, across, stop) {
+-    tiles.push([x, .008, z]);
+-    if (!stop) {
+-      ribs.push([x,.022,z,across]);
+-      return;
+-    }
+-    for (let i = -2; i <= 2; i++) {
+-      for (let j = -2; j <= 2; j++) dots.push([x + i*.071, .022, z + j*.071]);
+-    }
+-  }
+-  for (let i = -75; i < 75; i++) {
+-    const z = i * .4 + .2;
+-    tile(-2.8, z, false, false);
+-    tile(2.8, z, false, i === 40);
+-  }
+-  for (let i = 1; i <= 7; i++) tile(2.8 + i*.4, 16.2, true, i === 7);
+-  function instances(list, geometry, material) {
+-    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+-    const matrix = new THREE.Matrix4();
+-    list.forEach(([x, y, z, across], i) => {
+-      matrix.makeRotationY(across ? Math.PI / 2 : 0).setPosition(x, y, z);
+-      mesh.setMatrixAt(i, matrix);
+-    });
+-    mesh.receiveShadow = true;
+-    scene.add(mesh);
+-  }
+-  instances(tiles, new THREE.BoxGeometry(.395, .016, .395), paving);
+-  const bars = [-2,-1,0,1,2].map(i => new THREE.BoxGeometry(.034,.013,.354).translate(i*.073,0,0));
+-  instances(ribs, mergeGeometries(bars), ridge);
+-  instances(dots, new THREE.CylinderGeometry(.021, .027, .013, 8), ridge);
+-}
+-
+ function makeShelter(scene) {
+   const shelter = new THREE.Group();
+   shelter.position.set(5.7, 0, 16);
+@@ -445,17 +412,9 @@ function overheadLine(bridge, trackX, end) {
+ 
+ function railBed(world, scene, sky) {
+   const trackX = -5.05;
+-  box(scene, [7, 1.55, railLength], [-7.1, -1.985, 0], concrete(7, railLength));
+-  const wall = concrete(106, 3.4);
+-  box(scene,[.21,.09,106],[-8.43,1,0],edge);
+-  box(scene, [2, 3.4, 106], [-9.45,-.7,0], wall);
+-  row(scene,[.022,2.4,.02],[-8.45,-.1,-42],43,2,0x594e53);
+-  box(scene,[.023,.022,106],[-8.45,-.05,0],0x594e53);
+-  row(scene, [2.6, .14, .3], [trackX, -1.14, -45], 91, 1, 0x38293c);
+-  for (const x of [trackX-.76,trackX+.76]) {
+-    box(scene, [.11, .18, railLength], [x, -.98, 0], steel);
+-    box(scene, [.136, .026, railLength], [x, -.884, 0], edge);
+-  }
++  box(scene,[6.4,1.55,railLength],[-6.8,-1.985,0],ballast());
++  for (const x of [trackX,-8.55])
++    row(scene,[2.52,.14,.215],[x,-1.14,-39],121,.65,0x635b54);
+   for (let z = -48; z <= 48; z+=12) {
+     box(scene, [.16, 7.3,.16], [-7.52, 2.39,z], steel);
+     for (const h of [5.23,5.8]) box(scene,[4.1,.048,.048],[-5.54,h,z],steel);
+@@ -477,27 +436,19 @@ export function createStation(world) {
+   const scene = new THREE.Group();
+   world.add(scene);
+   const sky = createCoast(world, scene);
+-  const platform = box(scene, [7.2,1.2,60], [0,-.6,0], concrete(7.2,60));
++  const {material,contact} = platformFinish();
++  const platform = box(scene, [7.2,1.2,60], [0,-.6,0], material);
+   // Continue the sea wall beneath the planted edges, outside the walkable surface.
+   box(scene,[7.85,2.52,60], [.325,-1.55,0],concrete(7.85,60));
+   box(scene,[4.2,2.52,7.94], [6.35,-1.55,16],concrete(4.2,7.94));
+-  const joints = new THREE.MeshPhongMaterial({ color: 0x51434b });
+-  row(scene, [7.2,.003,.014], [0,0,-28], 29,2,joints);
+-  for (const x of [-3.27,-1.8,0,1.8,3.58]) box(scene,[.013,.003,60],[x,0,0],joints);
+-  for (const x of [5,6.4]) box(scene,[.013,.003,7],[x,0,16],joints);
+-  row(scene, [4.2,.003,.014], [5.7,0,14], 3,2,joints);
+-  row(scene, [.32,.014,.975], [-3.43,.005,-29.5],60,1,concrete(.32,1));
++  row(scene,[.32,.014,.985],[-3.43,.005,-29.5],60,1,concrete(.32,1));
+   tactilePath(scene);
+   railings(scene);
+   const { train, doors, route } = railBed(world, scene, sky);
+-  for (let z=-28; z<=12; z+=8) {
+-    box(scene, [.095,4.13,.095],[3.56,.865,z],steel);
+-    box(scene, [1.03,.082,.12],[3.1,2.9,z],steel);
+-    box(scene, [.86,.036,.095],[3.04,2.844,z],bulb);
+-    flare(scene,[3,2.8,z],.83);
+-  }
+   batchFittings(scene);
+-  return { platform, train, doors, route, shelter: makeShelter(scene) };
++  const shelter=makeShelter(scene);
++  architecture(scene,doors,train,shelter,contact);
++  return { platform, train, doors, route, shelter };
+ }
+ 
+ export function createPlayer() {
+diff --git a/src/train.js b/src/train.js
+index 5adfd76..b1e26cb 100644
+--- a/src/train.js
++++ b/src/train.js
+@@ -43,24 +43,23 @@ function glazing({ skyColor, uniforms }, train) {
+         vec3 reflected = sky(ray);
+         // Tint the upper glass blue, keeping a thin, warm horizon above the sea.
+         float tint = smoothstep(1.58, 2.47, world.y);
+-        reflected *= mix(vec3(1., .91, .89), vec3(.42, .6, .94), tint);
++        reflected *= mix(vec3(.85,.9,.92), vec3(.39,.61,.78), tint);
+         float shore = -.022 + .003*sin(ray.x*23.) + .004*cos(ray.z*51.);
+-        vec3 water = mix(vec3(.21, .2, .36), vec3(.65, .36, .43), exp(-abs(h)*17.));
++        vec3 water = mix(vec3(.21, .2, .36), vec3(.38, .46, .52), exp(-abs(h)*17.));
+         reflected = mix(water, reflected, smoothstep(shore-.006, shore+.003, h));
+-        reflected += vec3(.35, .17, .04)*exp(-abs(h)*34.);
++        reflected += vec3(.14, .13, .11)*exp(-abs(h)*34.);
+         vec3 inside = vec3(.12, .115, .205);
+         if (abs(outward.x) > .9) {
+-          // Project the reflection onto the existing line of platform lamps.
+-          vec3 post = world + ray * ((3.56-world.x) / max(.06, ray.x));
+-          float width = .055 + min(.06, fwidth(post.z)*.4);
+-          if (post.z >= -28.1 && post.z < 20. && ray.x > .1) {
+-            float z = min(12., floor(post.z/8.)*8.+4.);
+-            float shade = smoothstep(.0, width, abs(post.z-z));
+-            reflected *= mix(.47, 1., max(shade, smoothstep(2.9, 3., post.y)));
+-            // The short luminous arm runs back towards the platform.
+-            float t = clamp((post.z-z)*ray.z / max(.001, ray.z*ray.z), 0., 1./ray.x);
+-            vec2 arm = post.yz-ray.yz*t-vec2(2.85, z);
+-            reflected += vec3(.86, .68, .39)*(1.-smoothstep(.02, .105, length(arm)));
++          // Intersect the reflected ray with the station canopy and stanchions.
++          vec3 post = world + ray * ((1.15-world.x) / max(.06, ray.x));
++          if (abs(post.z) < 29. && ray.x > .1) {
++            float dz = abs(mod(post.z+3.,6.)-3.);
++            reflected *= mix(.36,1.,smoothstep(.09,.15,dz));
++            vec3 roof = world + ray*((3.82-world.y)/max(.01,ray.y));
++            if (ray.y > .01 && roof.x < 3.45 && abs(roof.z)<30.) {
++              reflected *= .28 + .1*cos(roof.z*6.28);
++              reflected += vec3(.7,.7,.64)*(1.-smoothstep(.05,.12,abs(roof.x+1.98)));
++            }
+           }
+           vec3 p = world + view * (.36 / max(.12, incidence));
+           // Interior lights and straps ride with the car, reflections stay in world space.

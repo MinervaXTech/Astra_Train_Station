@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1200" viewBox="0 -300 2400 1200">
+  <defs>
+    <linearGradient id="dusk" x2="0" y2="1">
+      <stop stop-color="#405cb3"/>
+      <stop offset=".12" stop-color="#a094d2"/>
+      <stop offset=".24" stop-color="#ff9992"/>
+      <stop offset=".335" stop-color="#ffcca3"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fffdd9"/>
+      <stop offset=".28" stop-color="#ffdf84" stop-opacity=".79"/>
+      <stop offset="1" stop-color="#ffac7d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cloud" gradientUnits="userSpaceOnUse" x2="0" y1="-100" y2="210">
+      <stop stop-color="#575ba3"/>
+      <stop offset=".7" stop-color="#ba7fa9"/>
+      <stop offset="1" stop-color="#ffbaa2"/>
+    </linearGradient>
+  </defs>
+  <!-- Keep the horizon at the panorama midpoint and the zenith a single color. -->
+  <path fill="#405cb3" d="M0 -300H2400V1H0Z"/>
+  <path fill="url(#dusk)" d="M0 0H2400V900H0Z"/>
+  <circle cx="1300" cy="203" r="284" fill="url(#light)"/>
+  <circle cx="1300" cy="203" r="37" fill="#fffde4"/>
+  <g fill="url(#cloud)" stroke="#ffcfac" stroke-width="5">
+    <path d="M-50 200V-60H30Q115 -45 170 -90T360 -96Q435 -163 526 -90L580 -90Q660 -60 664 19Q736 3 765 66Q805 54 838 101Q883 93 902 131Q976 117 1012 164L1134 181Q617 159 130 200H-50Z"/>
+    <path d="M2450 200H2270L1510 211L1592 192Q1601 165 1643 165Q1662 119 1712 136Q1739 58 1796 69Q1794 27 1882 19Q1901 -44 1964 -50Q2040 -112 2130 -70Q2270 -142 2370 -60H2450Z"/>
+  </g>
+  <path fill="#ffceab" d="M262 260L912 214L790 239L1173 223L998 246ZM939 94L1284 129L1123 126ZM1434 158L1602 134L1545 149ZM1452 261L2030 212L1954 252Z"/>
+</svg>

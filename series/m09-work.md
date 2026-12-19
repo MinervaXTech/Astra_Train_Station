@@ -156,3 +156,15 @@ While testing, the user reported the T prompt missing after boarding and sitting
 V2 tags: ep01-m09 (recorded game), ep01-m09-release (deployed build), ep01-m09-record (record). The exporter rebuilt the ep01-m09 record with matching checksums.
 
 Automated checks on the live site: all nine released files and the root matched staging. Checked nine timeline entries, the M08/M09 comparison, M01/M07/M08 selection, M08 reload, automatic doors on arrival, and E then T while standing and seated. In one headless Chrome Vulkan configuration a WebGL context loss at startup left the platform unlit, also seen with M08. OpenGL and SwiftShader rendered correctly. User confirmation of the live build is pending.
+
+### Walkthrough video · 18 December 2026 MYT
+
+Saved [the X walkthrough](m09-walkthrough-x.mp4) locally. It runs 59.15 s at 1080p60 with the game ambience, raised 9 dB. Rendered from the ep01-m09-release source with a controlled camera, fixed time steps and the normal movement, F, E and T controls. The only source addition was a read-out of game state for the camera script. Game prompts were replaced by larger captions and a site address was added at the end. Full decode found no black or frozen sections. Packaging is outside development usage.
+
+Added [a wider recording](m09-walkthrough-x-wide.mp4) after the user found the first one zoomed in. Same route and duration. For the video only, vertical field of view is 70° on the platform and 72° aboard (game 62° and 64°), and the seated camera sits .28 m further from the window. The deployed game is unchanged.
+
+### GitHub push · 19 December 2026 MYT
+
+Verified the deployed M09 bundle against a fresh build of V2 release tag `ep01-m09-release`. All seven files in the M09 record passed their saved checksums. At 00:36:18 MYT GitHub reported `31a2ea009d6005ce1f1164b783619d5cf579ac66` at `first-person`. The push includes the M08 and M09 game changes and revised README controls. The published game files match the local release tag byte for byte. Development records, original tags, draft support-pole changes and walkthrough videos remain local. This review and push are follow-up work. No completed usage totals are available for this turn yet.
+
+At 00:39:46 MYT on 19 December 2026, verified GitHub `main` at merge commit `9849d97aeba58cf743e3c80b5593dcd830cca162`. The merge tree matches the published `first-person` branch. The merged game built successfully and its JavaScript matched the live M09 bundle byte for byte. The merge adds no new game changes. The website was already deployed.

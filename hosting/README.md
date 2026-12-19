@@ -1,6 +1,6 @@
 # Train website
 
-The [public homepage](https://train.sinkalan.com/) opens M09 with nine selectable milestones. [M08 Station materials](https://train.sinkalan.com/?m=8), [M07 Astra Bay Station](https://train.sinkalan.com/?m=7), [M06 Cinematic Coastline](https://train.sinkalan.com/?m=6) and [M05 Scenic train journey](https://train.sinkalan.com/?m=5) retain their games. The first four milestones retain their timeline URLs.
+The [public homepage](https://train.sinkalan.com/) opens M10 with ten selectable milestones. [M09 Scene realism](https://train.sinkalan.com/?m=9) remains selectable. [M08 Station materials](https://train.sinkalan.com/?m=8), [M07 Astra Bay Station](https://train.sinkalan.com/?m=7), [M06 Cinematic Coastline](https://train.sinkalan.com/?m=6) and [M05 Scenic train journey](https://train.sinkalan.com/?m=5) retain their games. The first four milestones retain their timeline URLs.
 
 | Resource | Train site |
 | --- | --- |
@@ -14,6 +14,30 @@ The [public homepage](https://train.sinkalan.com/) opens M09 with nine selectabl
 | Certificate | AWS Certificate Manager in `us-east-1`, requested separately |
 
 The [stack template](train-site.yaml) uses CloudFront origin access control. S3 blocks direct public access. The template does not change the main site or DNS. Leave the existing distribution for `sinkalan.com` alone.
+
+## M10 · Cinematic journey · 19 December 2026 MYT
+
+[Open M10](https://train.sinkalan.com/assets/ep01-m10/game.html#bay) · [Window seat](https://train.sinkalan.com/assets/ep01-m10/game.html#window) · [Usage](https://train.sinkalan.com/#usage)
+
+V2 game tag `ep01-m10` points to `9bd51d278a12c52917b10a11928eedfaf4c69b41`. Local record tag `ep01-m10-record` points to `48459abce2d9319dc4ecdbc1b8fa692fa1a6ab98`. The website includes five timeline pages, two matching M09 and M10 aisle images, the game HTML and one JavaScript file. The record, source archives and video stay local.
+
+To reproduce, build the tagged V2 game, use the verified M10 record and supply the five prior M09 pages to [the staging script](m10-release.py).
+
+```bash
+python3 hosting/m10-release.py "../Astra Train Station V2" series/m10-preview /tmp/m10-site/prior /tmp/m10-site/site
+```
+
+The deployed index.html has SHA-256 `45579a52426eaf1bbfe87c51d7f1691ac8cb6ca89cc73e2054753423d5259716` and S3 version `qWExMHorBk.bBxKJ1kShzZA19zKfG_y4`. CloudFront invalidation `I9AA31EIWF5957VM4Q6GMXZ47W` completed. The nine files and root matched staging. Chrome opened the M10 homepage, M09 comparison, usage details, M01, M08 and M09, reloaded M09 and started a seated ride with V, E and T on M10.
+
+For a rollback, restore these pre-release versions, index last, then invalidate the five pages and root. Existing standalone games stay in place.
+
+| Prior M09 key | S3 version |
+|---|---|
+| m01.html | `wfjvaLQ8..LPL5J1mdwrwO8w_UFCGldL` |
+| m02.html | `cAosTtyRFe8H1iuu8MEMGQCV3453CCdX` |
+| m03.html | `vbf8ShnVs614YkRYdw4s5UThS2OhkFPI` |
+| m04.html | `B.syR888plm6ECROeno7uKYYz.hcXBvC` |
+| index.html | `VhIYJxlMq.XxTSRBBNc5YlO2EYtluS5V` |
 
 ## M09 · Scene realism · 18 December 2026 MYT
 

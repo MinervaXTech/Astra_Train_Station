@@ -1,0 +1,333 @@
+ASTRA TRAIN STATION
+Original prompt sequence and exact build
+
+Play all nine published milestones at https://train.sinkalan.com/. The site opens on M09. Choose an earlier milestone to replay the process.
+
+Below are selected original prompts in order. I removed a Git push instruction from the M05 excerpt and cleaned up markup and line breaks. The headings use the public milestone names where they differ from the working names that appear in the prompts. Private references, attachments, session logs and account details are omitted. Use the published milestone views when an original reference image is unavailable.
+
+To replay the development process with an agent, start with M01 and give the prompts one at a time. Test the current game before continuing. To reproduce the published result exactly, build the pinned commit at the end of this file.
+
+M01 · First playable station
+
+We’re building Episode 1 of a game-making series. Help me create a small, playable 3D train-station scene inspired by the luminous skies, dramatic clouds, warm lights, and reflective surfaces of anime films.
+
+Tech stack:
+- Three.js
+- JavaScript
+- Runs locally in a web browser
+- No Unreal Engine or Blender for the first prototype
+- No paid assets or external game-generation services
+
+First milestone only: create the smallest working prototype:
+1. A simple 3D station platform with tracks and a basic train shape.
+2. A player character or visible placeholder that I can move with WASD.
+3. A third-person camera that follows the player.
+4. A simple sky and warm station lighting.
+5. Basic collision so I can’t walk through the train or fall off the platform.
+6. Clear instructions for installing dependencies and running the project locally.
+
+Keep the code simple and organized. Do not add advanced effects, audio, or extra scenery yet. Before writing code, tell me the proposed file structure and any assumptions. Then provide the complete contents of every required file.
+
+Important: I’m new to this workflow. Give me one step at a time after the files are ready. Don’t claim something works until I run it and confirm. If you need to change code later, provide the full updated file or a precise patch, and explain how I can test the change.
+
+V2 · Inspect the existing game
+
+This is Version 1 of my Three.js train-station game. I’m developing Version 2 from this existing project.
+
+My goal is to make it a more immersive, explorable Japanese train station with a dreamy, cinematic anime-inspired atmosphere. I’m keeping my visual reference private, so work only from this description and the project files.
+
+For this step, inspect the existing code and report:
+1. How the scene, camera, movement, and visuals currently work.
+2. What currently limits the station from feeling immersive.
+3. The single best first upgrade for Version 2, while preserving the existing playable game.
+
+Do not edit files yet. Don’t rebuild the project from scratch. Tell me which files that first upgrade would affect and how I can test it.
+
+V2 · First-person camera
+
+Work only in my Version 2 copy of the existing Three.js game. Do not modify or deploy Version 1.
+
+For this milestone, change the existing third-person camera into a first-person camera at the player’s eye level. Add mouse look with a sensible vertical pitch limit. Keep WASD movement and existing collision working; movement should follow the direction the camera is facing.
+
+Before changing code, check how the current SVG sky background behaves when the camera turns. Make the smallest change needed so the sky does not look screen-fixed or broken during mouse look. Do not add station structures, new assets, or advanced effects in this milestone.
+
+Afterward, list the files changed and give me the exact steps to test camera look, movement, and collisions locally. Do not claim it works until I confirm.
+
+M02 · Accessible shelter
+
+yes feel great.
+
+Work only in my Version 2 project. Keep Version 1 and the deployed site unchanged. Do not use or ask for my private reference video.
+
+Add one accessible Japanese-style waiting shelter beside the existing platform. Include a sloping metal canopy, exposed beams, supporting columns, a warm light, a simple bilingual station sign, and yellow tactile paving. Use the existing Three.js code and materials where possible; don’t add dependencies or redesign the rest of the station.
+
+Keep the first-person camera, mouse look, WASD movement, and existing train behavior working. Update collision so I can walk into and out of the shelter without passing through its columns or getting trapped. Make sure the shelter stays visible from the camera.
+
+After implementing, list the changed files and give me local test steps for entering and exiting the shelter, camera visibility, collisions, and performance. Don’t deploy anything or claim it works until I confirm.
+
+M02 · Seaside station at sunset
+
+Continue Version 2 milestone M02. Use the attached generated seaside-station image as visual art direction. Build the scene in 3D; do not use the image as a flat background or replace the playable environment with it.
+
+Refine the existing shelter and its immediate surroundings so the station feels like a believable, cinematic Japanese seaside railway stop at sunset. Keep the current composition: train on the left, shelter on the right, and the platform leading toward the sea. Make the ocean and horizon clearly visible beyond the open side of the station.
+
+Improve the shelter’s proportions and construction: a thinner, properly supported sloping canopy; coherent beams and columns; a sign and lights that look mounted; and more convincing concrete, painted steel, and tactile paving. Improve the sunset lighting and shadows if the current setup supports them.
+
+Keep first-person controls, movement, collision, and the train working. Preserve Version 1 and its deployed site. Don’t add new areas, dependencies, or external assets. Don’t use my private gameplay video.
+
+Show the result from the platform approach and underneath the shelter. List the changed files and give me local test steps. Don’t deploy or call M02 complete until I confirm the visual result.
+
+M03 · Japanese local train exterior
+
+Continue Version 2 milestone M03 in the V2 project only. First inspect the current train and scene from first-person views. Refine only the existing commuter train exterior so it feels like a believable Japanese local train in this dreamy, sunset-lit seaside station.
+
+Improve the train’s silhouette, cab front, windshield and side windows, window frames, door divisions, body panels, undercarriage, bogies, wheels, headlights and sunset reflections. Make the details read clearly both from the platform approach and while walking beside the train. Keep the train aligned with the existing tracks and preserve its current position and color identity unless inspection reveals a clear problem.
+
+Preserve first-person controls, movement, collisions, shelter, sea-facing setting and Version 1. Don’t add new areas, unrelated props, external assets or dependencies. Don’t deploy. Keep the supplied gameplay video private; use only this written direction.
+
+Make a focused change, then show the updated train from the front and side in the local build. List changed files and tell me what to inspect, including alignment, collisions and performance. Don’t call M03 complete until I confirm the visual result.
+
+V2 · Coastal scenery
+
+Continue Version 2 with the next focused milestone: make the station’s seaside setting clearly visible and atmospheric. First inspect the current scene layout and determine which side faces the sea.
+
+Add depth to the immediate coastal view beyond the platform: a visible ocean reaching the horizon, a few distant island silhouettes, and gentle animated waves that catch the warm sunset light. Keep the inland hills on the opposite side. Make the sea visible from a natural first-person view on the platform, while keeping the platform safe and fully walkable.
+
+Preserve the current train, shelter, first-person controls, collisions, and Version 1. Don’t add unrelated props, external assets, dependencies, or new areas. Don’t deploy. Keep my private reference video private; use only this written direction.
+
+Show the result from the platform looking out to sea and while turning back toward the train. List changed files and tell me what to inspect locally, including movement, collisions, visual quality, and performance. Don’t call this milestone complete until I confirm.
+
+V2 · Browser-generated soundscape
+
+Continue Version 2 with milestone M05: add a subtle seaside station soundscape. First inspect the current app lifecycle and controls.
+
+Use the browser’s built-in Web Audio API only. Create gentle ocean surf, soft coastal wind and a faint distant rail ambience. Keep the mix calm and atmospheric so it supports the scene without overpowering it. Start audio only after the player’s first click or key press, because browsers may block autoplay. Add a simple mute/unmute control and prevent sounds from stacking or restarting repeatedly.
+
+Preserve the current visuals, train, shelter, sea, movement and collisions. Keep Version 1 unchanged. Don’t add external audio files, dependencies, unrelated features or deploy anything. Keep my private reference video private.
+
+Show me the local result and list changed files. Tell me how to check the sound, mute control, reload behavior and performance. Don’t call M05 complete until I confirm.
+
+V2 · First sliding-door interaction
+
+Continue Version 2 with milestone M06: add a small train-door interaction. First inspect how the existing train is built and how player input is handled.
+
+When the player is near a suitable side door, show a brief “Press E to open/close” prompt. Pressing E should smoothly slide that door open or closed. Add a warm interior glow visible through the opening. Keep the player outside the train; boarding and train movement are out of scope for this step.
+
+Preserve the train’s position and alignment, first-person movement, collisions, shelter, sea, soundscape and Version 1. Avoid conflicts with the existing mute key. Don’t add dependencies, external assets or unrelated scenery. Don’t deploy.
+
+Show the door closed and open in the local build. List changed files and tell me how to test proximity, the E key, the animation, movement and performance. Don’t call M06 complete until I confirm.
+
+Before public M04 · First departure
+
+Continue Version 2 from the current build. Add a simple, one-time train departure along the existing track. First inspect how the train is assembled and which direction the track runs.
+
+Let the player press **T** to start the departure. Close any open doors first, then have the train ease away smoothly along the track and leave the scene. Keep the player’s controls responsive, and make sure the train never passes through or hits the player. If the player is in its path, show a brief instruction to move clear before departure. Reloading the game can reset the train to its starting position.
+
+Preserve the station, sea, shelter, sound controls, door interaction and Version 1. Don’t add new areas, dependencies or external assets. Don’t deploy.
+
+Show the train before and during departure. List changed files and tell me how to test the key, movement, collisions, door behavior and reload reset. Don’t call this milestone complete until I confirm.
+
+Before public M04 · Board the first carriage
+
+Continue Version 2 from the current build. Make one carriage enterable through the existing train door when the train is stopped at the platform.
+
+Let the player walk inside and back out seamlessly using the existing first-person controls. Add a simple Japanese local-train interior with seats, poles, hanging straps, windows and warm lights. Add collision so the player can move around without clipping through the seats, walls or train shell.
+
+Keep the existing **T** train control, door interaction, sound, station, sea and shelter. Preserve Version 1. Don’t add dependencies or external assets, and don’t deploy.
+
+Show entering, walking inside, and exiting back onto the platform. List changed files and what I should test locally. Don’t call this milestone complete until I confirm.
+
+Before public M04 · Walk between cars
+
+Continue Version 2 from the current build. Inspect how the existing train cars, interiors, doors and departure controls are built.
+
+Make the existing passenger cars walkable from one to the next through safe inter-carriage gangways. Keep the floor continuous and add suitable collision boundaries so I can walk through each carriage without getting stuck or falling out.
+
+Let me board from the platform, move between cars, and press the existing **T** control to depart while I’m inside. When the train moves, carry the player and first-person camera with it so I stay in the same place inside the carriage. Lock exterior doors while moving; let me exit again when the train has stopped.
+
+Preserve the current station, sea, shelter, sound controls and Version 1. Don’t add dependencies, external assets or unrelated scenery. Don’t deploy.
+
+Show me boarding, walking through the connected cars, riding while the train moves, and exiting after it stops. List changed files and tell me what to test locally. Don’t call this milestone complete until I confirm.
+
+M04 · Forward loop and seats
+
+Continue Version 2 from the current build. First inspect the train route, track layout, carriage connections and current **T** control.
+
+**Train loop:** Keep **T** as the existing ride/depart control. Have the whole train travel forward past the far end of the platform. After the entire train clears the edge, make it loop back out of sight and return toward the original boarding position, as if the seaside station continues beyond view. Don’t reverse visibly on the platform or teleport in view. Stop at the original position and unlock the doors. If the track cannot support a visible physical loop, create the turnaround beyond the camera’s view.
+
+**Sitting:** Add a clear prompt near a seat. Use **F** to sit and stand, so it doesn’t conflict with **E** for doors or **T** for the train. When seated, smoothly place the camera at seated eye level; keep mouse look working and carry the seated player with the train while it moves.
+
+Preserve walking between all three cars, boarding and exiting, the station, sea, shelter, sound controls and Version 1. Keep exterior doors locked while the train is moving. Don’t add dependencies, external assets or unrelated scenery. Don’t deploy.
+
+Show the full train loop and test sitting, standing, looking out the window while riding, and exiting after the train stops. List changed files and anything I should inspect locally. Don’t call this complete until I confirm.
+
+M05 · Scenic train journey
+
+Continue the existing Astra seaside train game. Build the next milestone: a complete scenic train journey.
+
+First inspect the project and identify how the train movement, passenger camera, connected cars, and existing station loop work. Preserve those systems and the current visual style.
+
+Add a scenic route sequence:
+1. The train departs Astra Station.
+2. It travels through a short, dark tunnel.
+3. It emerges onto a seaside section with moving coastline, water, rocks, and distant islands visible through the windows.
+4. It loops around and returns to Astra Station.
+
+Requirements:
+- Make the scenery visibly move past the windows while the player rides.
+- Keep the player seated or able to walk between connected cars during the journey.
+- Keep boarding, exiting, and existing controls working.
+- Make the route loop smoothly without the train abruptly reversing in place.
+- Keep performance suitable for a browser game. Reuse existing assets and code where possible; don’t add dependencies or external assets.
+- Don’t redesign unrelated station or train features.
+
+Before coding, briefly explain which files and systems you’ll change. Then implement the route, run the project, and report what changed and any issues you couldn’t resolve.
+
+M06 · Cinematic Coastline
+
+M06 — Cinematic Coastline
+
+Continue the existing Astra train game. M05 already has the scenic journey, tunnel, coastline and return loop.
+
+Make the journey feel closer to a Makoto Shinkai film.
+
+Priorities:
+1. Tunnel exit: gradual exposure change as the train emerges into golden sunlight.
+2. Parallax: passing poles, trees, rocks and overhead wires move at realistic speeds relative to the train.
+3. Ocean: animated waves, shimmering sunset reflections and foam around rocks.
+4. Distance: layered mountains and islands with atmospheric haze.
+5. Interior lighting: moving sunlight and shadows across seats, floors and walls.
+6. Motion: smooth acceleration and subtle carriage vibration.
+
+Keep boarding, seating, walking between cars and the existing train loop functional.
+
+Reuse the current Three.js project and assets. Keep browser performance in mind.
+
+The key showcase moment is sitting by the window as the train emerges from the tunnel into a glowing sunset coastline.
+
+Implement M06 and provide a local preview. Keep previous versions intact.
+
+M07 · Astra Bay Station
+
+M06— Realistic Japanese Railway Station
+
+Continue the existing Astra Three.js train game.
+
+Use the attached screenshot as the visual quality reference.
+
+The current environment feels too artificial. Upgrade the station toward realistic Japanese railway architecture and physically believable rendering.
+
+Priorities
+
+1. Lighting
+- Warm afternoon sunlight entering from the side.
+- Strong directional shadows cast by the roof, columns and equipment.
+- Soft indirect light in shaded areas.
+- Proper exposure and physically believable material response.
+
+2. Materials
+- Concrete with subtle surface variation.
+- Painted steel with realistic roughness.
+- Metal rails, glass, rubber and weathered surfaces.
+- Small imperfections and dirt near joints and edges.
+
+3. Station geometry
+- Realistic steel roof structure with beams and braces.
+- Platform safety gates with mechanical details.
+- Yellow tactile paving with raised dots.
+- Suspended electronic departure boards.
+- Japanese signs, benches, electrical cabinets and fluorescent lights.
+- Accurate scale and spacing.
+
+4. Rendering
+- Improve shadow quality and contact shadows.
+- Add ambient occlusion where practical.
+- Use appropriate tone mapping and anti-aliasing.
+- Reduce flat, plastic-looking surfaces.
+- Keep performance suitable for a browser.
+
+5. Visual verification
+- Match the reference camera height and perspective.
+- Capture a screenshot from a similar platform viewpoint.
+- Compare the result against the reference and refine obvious differences.
+
+Preserve the existing train, walking, seating and scenic journey systems.
+
+Inspect the existing code first, then implement the improvements and provide a local preview.
+
+M08 · Station materials
+
+M08 — Photorealistic Station Materials
+
+Continue the existing Astra Three.js game. Use the concept image as the realism target.
+
+Focus on one platform section first.
+
+- Steel pillars: realistic paint, bolts, seams and subtle wear.
+- Roof and benches: natural wood grain with correct texture direction.
+- Concrete: varied roughness, fine surface detail and worn edges.
+- Glass: believable reflections and transparency.
+- Vegetation: natural leaf shapes and variation.
+- Lighting: warm sunlight, soft contact shadows and realistic reflections.
+
+Inspect surfaces at close range. Avoid repetitive textures and plastic-looking materials.
+
+Preserve boarding, seating, train movement and walking between cars. Keep browser performance in mind.
+
+Implement M08, then capture matching screenshots from the platform entrance, beside a pillar and facing the arriving train. Compare them with the concept image and refine the biggest visual gaps.
+
+M09 · Scene realism
+
+M09 — Astra Bay Scene Realism
+
+Continue the existing Three.js game from M08. Use the concept image as the visual target.
+
+Focus on the view from the platform entrance toward the arriving train.
+
+1. Vegetation
+- Replace visibly repetitive foliage with varied tree shapes, branches and leaf clusters.
+- Add natural variation in size, colour and density.
+- Use detailed geometry near the player and simpler geometry in the distance.
+
+2. Hillside buildings
+- Add believable Japanese houses with tiled roofs, window frames, balconies and retaining walls.
+- Follow the hillside terrain and vary building orientation and spacing.
+
+3. Station and coastline
+- Refine visible construction details where needed.
+- Improve water reflections and foam around rocks.
+- Add atmospheric haze to distant hills.
+
+4. Lighting
+- Strengthen contact shadows beneath trees, buildings and station equipment.
+- Keep the warm afternoon sunlight consistent across the scene.
+
+Preserve boarding, seating, walking between cars and the scenic train loop.
+
+Reuse the existing project. Keep previous versions intact and avoid new dependencies.
+
+Implement locally and capture the same camera angle before and after. Compare with the concept image and refine the most visible differences.
+
+Report what changed, what still looks artificial and how the scene performs in the browser.
+
+M09 follow-up · Automatic synchronized doors
+
+should be open automatically right? wait for me to enter then i enter E to close door. should all door open together and close togeher... right?
+
+RELEASE NOTES FOR REPLAY
+
+During later M09 reviews I asked for less even, less bright cabin lighting and more convincing finishes on the seats, rails, cab and hillside. The release also includes the prompt showing T while the doors are open aboard. Claude Code helped with publishing cleanup. The draft revision to the green support poles was outside this release.
+
+EXACT M09 BUILD
+
+Use Node.js 22.22.1 and npm. Run the following commands.
+
+git clone https://github.com/MinervaXTech/Astra_Train_Station.git
+cd Astra_Train_Station
+git switch --detach 9849d97aeba58cf743e3c80b5593dcd830cca162
+npm ci
+npm run dev
+
+Open the URL Vite prints and append #bay-arrival to watch the arrival. Walk toward an open entrance, board, press E to close the doors and T to depart. Press F by a seat to sit or stand.
+
+For a static copy, run npm run build. The bundle in dist/assets was verified to match the live M09 JavaScript byte for byte.
