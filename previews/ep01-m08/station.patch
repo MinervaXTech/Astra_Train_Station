@@ -1,0 +1,961 @@
+diff --git a/index.html b/index.html
+index 29ea149..c994360 100644
+--- a/index.html
++++ b/index.html
+@@ -3,7 +3,7 @@
+   <head>
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1" />
+-    <title>Astra Train Station · M06 · Astra Bay</title>
++    <title>Astra Train Station · M08 · Astra Bay</title>
+     <style>
+       body { margin: 0; background: #ffcca3; }
+       canvas { display: block; }
+diff --git a/src/architecture.js b/src/architecture.js
+index 917f063..fe09887 100644
+--- a/src/architecture.js
++++ b/src/architecture.js
+@@ -1,36 +1,16 @@
++import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
++import { gateGlass } from './glass.js';
+ import { createBay } from './bay.js';
+ import * as THREE from 'three';
+ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+-import { aggregate, canvasTexture, wood } from './materials.js';
++import { cedar, enamel, castStone } from './surfaces.js';
++import { aggregate, canvasTexture } from './materials.js';
+ import { stationSigns, posters } from './signs.js';
+ import { randomSource } from './coast.js';
+ 
+ const ivory=0xeee7d7, frame=0x858984, dark=0x303941, teal=0x157e80;
+ const red=0xc3392f, iron=0x555955, black=0x171d22, silver=0xc5c6be;
+ 
+-// Local UVs on the steel uprights run from the base plate to the
+-// rafter. Small scratches and tide marks accumulate near the bottom.
+-function columnMap() {
+-  const random=randomSource(242);
+-  return canvasTexture(128,1024,ctx=>{
+-    for(let i=0;i<8;i++) ctx.drawImage(aggregate.image,0,128*i,128,128);
+-    const dirt=ctx.createLinearGradient(0,0,0,1024);
+-    dirt.addColorStop(0,'#2620166a');
+-    dirt.addColorStop(.19,'#30291900');
+-    dirt.addColorStop(.83,'#30291900');
+-    dirt.addColorStop(1,'#422b1669');
+-    ctx.fillStyle=dirt;
+-    ctx.fillRect(0,0,128,1024);
+-    for(let i=0;i<360;i++) {
+-      const x=random()*128, y=1024-random()**3*1024;
+-      ctx.fillStyle=i%2 ? '#50392680' : '#efe7d799';
+-      ctx.fillRect(x,y,.6+random()*2,random()*5);
+-    }
+-    ctx.fillStyle='#fff5dc6b';
+-    for(const x of [0,126])ctx.fillRect(x,0,2,1024);
+-  });
+-}
+-
+ function finishes() {
+   // A small, prefiltered reflection source for coated metal, rails and glass.
+   const envMap=canvasTexture(256,128,ctx=>{
+@@ -49,13 +29,18 @@ function finishes() {
+   const finish=(roughness,metalness,extra={})=>new THREE.MeshStandardMaterial({
+     roughness,metalness,envMap,envMapIntensity:.55,...extra,
+   });
++  const post=enamel(), timber=cedar();
++  post.envMap=timber.envMap=envMap;
++  post.envMapIntensity=.76;
++  timber.envMapIntensity=.39;
+   return {
++    stone:castStone(),
+     paint:finish(.54,.09,{map:aggregate}),
+-    enamel:finish(.54,.16,{map:columnMap()}),
+-    cedar:wood,
+-    alloy:finish(.29,.73),
++    enamel:post, cedar:timber,
++    alloy:finish(.26,.74,{envMapIntensity:1.24}),
+     rubber:finish(.9,.01),
+-    glass:finish(.12,.45,{transparent:true,depthWrite:false,opacity:.39,envMapIntensity:1.15}),
++    glass:gateGlass(),
++    skylight:finish(.12,.45,{transparent:true,depthWrite:false,opacity:.39,envMapIntensity:1.15}),
+     lamp:new THREE.MeshBasicMaterial({toneMapped:false}),
+   };
+ }
+@@ -67,6 +52,19 @@ function builder(scene,finish) {
+   const solid=new THREE.BoxGeometry();
+   const sheet=new THREE.PlaneGeometry();
+   const round=new RoundedBoxGeometry(1,1,1,1,.09);
++  // A 4 mm eased edge, independent of the slat length.
++  const slat=new RoundedBoxGeometry(.09,.05,2.45,1,.004).scale(1/.09,20,1/2.45);
++  // Unit washer and hex head share a batch. Omit the hidden end caps.
++  function fitting(radius,height,y,sides,shade) {
++    const geo=new THREE.CylinderGeometry(radius,radius,height,sides).translate(0,y,0);
++    geo.setIndex(Array.from(geo.index.array.slice(0,sides*9)));
++    const rgb=new Float32Array(geo.attributes.position.count*3).fill(shade);
++    geo.setAttribute('color',new THREE.BufferAttribute(rgb,3));
++    return geo;
++  }
++  const hardware=mergeGeometries([fitting(.74,.13,.055,8,.39),fitting(.5,.48,.36,6,1)]);
++  const zinc=finish.alloy.clone();
++  zinc.vertexColors=true;
+   const pipe=new THREE.CylinderGeometry(.5,.5,1,10);
+   const part=new THREE.Object3D();
+   const up=new THREE.Vector3(0,1,0);
+@@ -81,7 +79,7 @@ function builder(scene,finish) {
+     part.position.set(x,y,z);
+     part.scale.set(w,h,d);
+     part.rotation.set(0,0,angle);
+-    add(rounded ? round : solid,mat,color,motion);
++    add(mat===finish.cedar && y<1 ? slat : rounded ? round : solid,mat,color,motion);
+   }
+   function line(a,b,w,d,color,mat=finish.paint,cylinder=false) {
+     const delta=new THREE.Vector3().subVectors(b,a);
+@@ -90,6 +88,12 @@ function builder(scene,finish) {
+     part.quaternion.setFromUnitVectors(up,delta.normalize());
+     add(cylinder ? pipe : solid,mat,color);
+   }
++  function bolt(x,y,z,axis,size=.04) {
++    part.quaternion.setFromUnitVectors(up,axis);
++    part.position.set(x,y,z);
++    part.scale.setScalar(size);
++    add(hardware,zinc,0xb5ac9c);
++  }
+   function face(x,y,z,w,h,material,angle=0,pitch=0) {
+     part.position.set(x,y,z);
+     part.scale.set(w,h,1);
+@@ -99,7 +103,8 @@ function builder(scene,finish) {
+   function flush() {
+     for(const [mat,batches] of groups) for(const [geometry,items] of batches) {
+       const mesh=new THREE.InstancedMesh(geometry,mat,items.length);
+-      mesh.castShadow=mesh.receiveShadow=!mat.transparent && !mat.isMeshBasicMaterial;
++      mesh.receiveShadow=!mat.transparent && !mat.isMeshBasicMaterial;
++      mesh.castShadow=mesh.receiveShadow && mat!==zinc;
+       const rgb=new THREE.Color();
+       items.forEach(({matrix,color,motion},i)=>{
+         mesh.setColorAt(i,rgb.set(color));
+@@ -109,16 +114,16 @@ function builder(scene,finish) {
+       scene.add(mesh);
+     }
+   }
+-  return {box,face,line,flush,...finish};
++  return {box,face,line,bolt,flush,...finish};
+ }
+ 
+ const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
+ const halfTurn=Math.PI/2;
+ const columnX=1.28;
+-const seaGreen=0x92b2a1, trim=0x537b74;
++const seaGreen=0x98b59b, trim=0x608373;
+ 
+ function canopy(b,signs,solid) {
+-  const {box,face,line,alloy,lamp,cedar,glass}=b;
++  const {box,face,line,alloy,lamp,cedar}=b;
+   // Both wings shed rain into a gutter directly over the posts.
+   const height=x=>3.63+Math.abs(x-columnX)*.106;
+   const anchor=(x,z,offset=0)=>vec(x,height(x)+offset,z);
+@@ -129,11 +134,16 @@ function canopy(b,signs,solid) {
+     const n=Math.ceil(span/.17);
+     for(let i=0;i<n;i++){
+       const x=a+(i+.5)*span/n;
+-      box(x,height(x)-.027,0,span/n-.005,.05,60,
+-        [0xe1ad81,0xdaaa83,0xd9a57e,0xe9b888][Math.floor(random()*4)],cedar,angle);
++      // Stagger the end joints of adjacent ceiling planks.
++      const shift=random()*4;
++      for(let start=-30-shift;start<30;start+=4) {
++        const low=Math.max(-30,start), high=Math.min(30,start+4);
++        const tint=[0xd4a581,0xc99470,0xbb8867,0xe2b48b,0xd8a477][Math.floor(random()*5)];
++        box(x,height(x)-.027,(low+high)/2,span/n-.006,.05,high-low-.006,tint,cedar,angle);
++      }
+     }
+   }
+-  box(-1.775,height(-1.775),0,.698,.024,60,0xb7d5df,glass,-.106);
++  box(-1.775,height(-1.775),0,.698,.024,60,0xb7d5df,b.skylight,-.106);
+   for(const x of [-3.61,-2.12,-1.43,columnX,3.67]){
+     box(x,height(x)-.025,0,.092,.258,60,trim);
+     box(x,height(x)-.151,0,.14,.022,60,seaGreen);
+@@ -143,11 +153,31 @@ function canopy(b,signs,solid) {
+     const z=bay===0 ? -28.45 : bay===9 ? 26.23 : -29+bay*6;
+     const x=columnX;
+     solid(x,z,.53,.53);
+-    box(x,.16,z,.53,.32,.53,0xa0998b,b.enamel);
+-    box(x,.025,z,.55,.05,.55,0x625d53);
++    box(x,.16,z,.53,.32,.53,0xfff9f4,b.stone);
++    box(x,.018,z,.537,.036,.537,0x716959,b.stone);
+     box(x,.337,z,.461,.04,.461,iron,alloy);
+-    box(x,1.84,z,.324,3,.324,seaGreen,b.enamel);
+-    for(const h of [.397,.54,2.36,2.405]) box(x,h,z,.348,.02,.348,trim);
++    box(x,1.84,z,.324,3,.324,0xffffff,b.enamel);
++    // Welded corner angles and a bolted splice just above the baseplate.
++    for(const h of [.38,.59,2.36,2.405]) box(x,h,z,.35,.019,.35,trim);
++    box(x,.485,z,.336,.183,.336,0x779383);
++    for(const s of [-1,1]) for(const d of [-1,1]){
++      box(x+s*.158,1.48,z+d*.158,.021,1.75,.021,0xc0caab);
++      box(x+s*.144,1.48,z+d*.163,.007,1.75,.004,trim);
++      b.bolt(x+s*.194,.357,z+d*.194,vec(0,1,0),.042);
++      for(const y of [.432,.538]) {
++        b.bolt(x+s*.112,y,z+d*.168,vec(0,0,d),.026);
++        b.bolt(x+s*.168,y,z+d*.112,vec(s,0,0),.026);
++      }
++    }
++    // Service cover on the landward face, recessed gasket and screws.
++    box(x,1.035,z+.163,.148,.251,.008,0x3e534b);
++    box(x,1.035,z+.17,.14,.242,.009,0x92ad95);
++    for(let j=0;j<4;j++){
++      box(x,1.061-.014*j,z+.176,.076,.006,.003,0x40564b);
++      box(x,1.065-.014*j,z+.178,.079,.006,.005,0x9bb5a2);
++    }
++    for(const h of [.936,1.134]) for(const dx of [-.052,.052])
++      b.bolt(x+dx,h,z+.175,vec(0,0,1),.014);
+     for(const side of [-1,1]) {
+       const edge=side<0 ? -3.61 : 3.67;
+       line(anchor(x,z,-.19),anchor(edge,z,-.19),.26,.166,trim);
+@@ -160,10 +190,10 @@ function canopy(b,signs,solid) {
+         line(knee[i],knee[i+1],.268-i*.045,.238,seaGreen);
+       }
+       for(const d of [-1,1]){
+-        box(x+side*.192,.383,z+d*.19,.044,.056,.044,silver,alloy);
+-        box(x+.085*side,2.746,z+d*.139,.25,.57,.049,trim,undefined,-side*.38);
+-        for(let i=0;i<3;i++)
+-          box(x+side*(.066+i*.066),2.60+i*.14,z+d*.17,.042,.042,.021,silver,alloy);
++        box(x+.149*side,2.764,z+d*.155,.232,.616,.038,0x8da58e,undefined,-side*.38);
++        for(let i=0;i<4;i++) for(const offset of [-.059,.059])
++          b.bolt(x+side*(.076+i*.055+offset*.77),2.555+i*.136-offset*.31,
++            z+d*.174,vec(0,0,d),.037);
+       }
+     }
+     line(vec(x+.191,.17,z),vec(x+.191,3.65,z),.067,.067,trim,alloy,true);
+@@ -195,15 +225,25 @@ function bench(b,x,z) {
+   const {box,alloy,cedar}=b;
+   for(const dz of [-.88,.88]) {
+     box(x,.044,z+dz,.58,.078,.073,dark);
++    for(const dx of [-.238,.238]) b.bolt(x+dx,.083,z+dz,vec(0,1,0),.023);
+     box(x,.22,z+dz,.1,.36,.073,iron);
+     box(x,.398,z+dz,.61,.073,.073,trim);
++    for(const d of [-1,1]) {
++      b.line(vec(x,.203,z+dz),vec(x+d*.208,.386,z+dz),.048,.059,iron);
++    }
+     box(x+.269,.625,z+dz,.064,.56,.069,trim,alloy,-.155);
+     box(x-.124,.52,z+dz,.038,.196,.04,iron);
+     box(x+.012,.625,z+dz,.41,.043,.057,dark,alloy,0,null,true);
+   }
++  const slats=[0xc78b5d,0xd39b68,0xba8059,0xcd9060,0xc78751];
+   for(let i=0;i<5;i++) {
+-    box(x-.244+i*.102,.463,z,.094,.05,2.45,0xeaa366,cedar);
+-    box(x+.166+i*.014,.549+i*.09,z,.05,.08,2.45,0xe1a06b,cedar,-.155);
++    const sx=x-.244+i*.102, bx=x+.166+i*.014, by=.549+i*.09;
++    box(sx,.463,z,.094,.05,2.45,slats[i],cedar);
++    box(bx,by,z,.05,.08,2.45,slats[4-i],cedar,-.155);
++    for(const dz of [-.88,.88]){
++      b.bolt(sx,.488,z+dz,vec(0,1,0),.012);
++      b.bolt(bx-.025,by+.004,z+dz,vec(-1,0,0),.012);
++    }
+   }
+ }
+ 
+@@ -291,9 +331,14 @@ function platformGates(b,signs,doors,train,contact) {
+     };
+     const start=z+1.43, end=entrances[index+1] ? entrances[index+1].z-1.43 : 18;
+     const len=end-start, mid=(start+end)/2;
++    for(const s of [-1,1]) for(const y of [.244,.833,1.063])
++      b.bolt(x+.055,y,z+s*1.327,vec(1,0,0),.021);
+     box(x,.112,mid,.086,.113,len,ivory);
+     box(x,1,mid,.092,.22,len,ivory);
+-    box(x,1.116,mid,.098,.03,len,iron,alloy);
++    box(x,1.116,mid,.098,.03,len,0x89908c,alloy);
++    box(x+.048,1.129,mid,.009,.008,len,0xffeed4,alloy);
++    box(x,.892,mid,.082,.024,len,black,rubber);
++    box(x,.169,mid,.082,.017,len,iron,alloy);
+     box(x,.983,mid,.098,.076,len,teal);
+     box(x,.918,mid,.099,.012,len,teal);
+     box(x,.53,mid,.025,.74,len,0x7eabba,glass);
+@@ -315,7 +360,11 @@ function platformGates(b,signs,doors,train,contact) {
+     box(-3.50,.48,z+.13,.012,.16,.256,teal);
+     box(-3.491,.73,z+.13,.009,.14,.036,0x8cffce,lamp);
+     box(-3.55,.48,z+1.13,.03,.702,1.74,0x92b7c7,glass);
+-    for(const h of [.12,.84]) box(-3.55,h,z+1.13,.09,.084,1.74,silver,alloy);
++    for(const h of [.12,.84]) {
++      box(-3.55,h,z+1.13,.09,.084,1.74,silver,alloy);
++      box(-3.506,h+.038,z+1.13,.008,.009,1.74,ivory,alloy);
++      box(-3.55,h-.044,z+1.13,.08,.009,1.74,iron);
++    }
+   }
+   box(-3.025,.002,0,.044,.004,60,iron,rubber);
+   for(let z=-29.96;z<30;z+=.1) box(-3.025,.005,z,.04,.004,.014,black,rubber);
+@@ -326,12 +375,12 @@ export function architecture(scene,doors,train,shelter,contact) {
+   const {box,face,alloy}=b;
+   const signs=stationSigns();
+   const poster=posters();
+-  function solid(x,z,w,d) {
++  function solid(x,z,w,d,grounded=true) {
+     const bounds=new THREE.Mesh(new THREE.BoxGeometry(w,1,d));
+     bounds.position.set(x,.5,z);
+     bounds.updateMatrixWorld();
+     shelter.solids.push(bounds);
+-    contact(x,z,w,d);
++    if(grounded) contact(x,z,w,d);
+   }
+   canopy(b,signs,solid);
+   for(const z of [-18.5,5.5]) hanging(b,-1.02,2.82,z,2.73,.68,signs.departures);
+@@ -341,7 +390,8 @@ export function architecture(scene,doors,train,shelter,contact) {
+   }
+   for(const z of [-25.96,-13.95,4.02,21.98]) {
+     bench(b,2.21,z);
+-    solid(2.21,z,.61,2.47);
++    solid(2.21,z,.61,2.47,false);
++    for(const dz of [-.88,.88]) contact(2.21,z+dz,.58,.08);
+   }
+   caseDisplay(b,1.34,-7.86,poster);
+   solid(1.34,-7.86,.29,1.89);
+@@ -358,4 +408,5 @@ export function architecture(scene,doors,train,shelter,contact) {
+   }
+   createBay(scene,b,solid);
+   b.flush();
++  return b.glass;
+ }
+diff --git a/src/bay.js b/src/bay.js
+index cc26fd1..5310b05 100644
+--- a/src/bay.js
++++ b/src/bay.js
+@@ -1,3 +1,4 @@
++import { hydrangeas } from './hydrangea.js';
+ import * as THREE from 'three';
+ import { randomSource } from './coast.js';
+ import { lighthouse, leafClusters } from './scenery.js';
+@@ -6,23 +7,19 @@ import { lighthouse, leafClusters } from './scenery.js';
+ // leave the scene together when the player passes into the next stretch.
+ export function createBay(scene,b,solid) {
+   const {box,alloy}=b;
+-  const random=randomSource(906);
+-  const foliage=[],flowers=[],rocks=[];
++  // M07 hillside seed after the original six planters.
++  const random=randomSource(3292300834);
++  const foliage=[],rocks=[];
+   const planter=(x,z)=>{
+     solid(x,z,.66,.68);
+     box(x,.057,z,.602,.114,.61,0x68625b);
+-    box(x,.27,z,.66,.402,.68,0xbeb5a2);
++    box(x,.27,z,.66,.402,.68,0xfff9ef,b.stone);
+     box(x,.463,z,.69,.04,.704,0xd2cbbe);
+-    box(x,.476,z,.60,.015,.616,0x524430);
+-    for(let i=0;i<10;i++){
+-      const a=i*2.4, r=.32*Math.sqrt(i/10);
+-      const px=x+Math.sin(a)*r, pz=z+Math.cos(a)*r;
+-      const h=.94-.38*r+random()*.21;
+-      foliage.push([px,h-.22,pz,.40,0x677e45]);
+-      flowers.push([px,h,pz,.13+random()*.05,i%2?0xa499e3:0x7da2ef]);
+-    }
++    box(x,.482,z,.60,.015,.616,0x33261a);
+   };
+-  for(const z of [-24.27,-12.24,5.72,20.27,23.70,26.82]) planter(2.21,z);
++  const planters=[-24.27,-12.24,5.72,20.27,23.70,26.82];
++  for(const z of planters) planter(2.21,z);
++  hydrangeas(scene,b,planters);
+ 
+   // Terraced houses, deep eaves, wooden window grids and slate ridge caps.
+   box(-18.65,-.62,0,20,4.62,105,0x908d81);
+@@ -123,10 +120,4 @@ export function createBay(scene,b,solid) {
+   }
+   for(const rot of [0,Math.PI/2,Math.PI/4])
+     instances(foliage,new THREE.PlaneGeometry(1.94,1.46).rotateX(.23).rotateY(rot),leaves,false);
+-  const petals=[];
+-  for(const [x,y,z,r,color] of flowers) for(let i=0;i<24;i++){
+-    const a=i*2.4, h=i/24, d=Math.sqrt(1-h*h)*r;
+-    petals.push([x+d*Math.cos(a),y+r*h,z+d*Math.sin(a),.043,color]);
+-  }
+-  instances(petals,new THREE.IcosahedronGeometry(1,0),new THREE.MeshLambertMaterial({emissive:0x231c33}),true);
+ }
+diff --git a/src/coast.js b/src/coast.js
+index 743d66f..fd1c469 100644
+--- a/src/coast.js
++++ b/src/coast.js
+@@ -314,7 +314,7 @@ export function headland(scene, start, end, radius, height, color, random, profi
+ }
+ 
+ export function createCoast(scene, station) {
+-  const sun = new THREE.Vector3(1, .586, -.78).normalize();
++  const sun = new THREE.Vector3(1, .508, -.89).normalize();
+   const rockMap = shoals(station, randomSource(402));
+   const skyline = new Uint8Array(384);
+ 
+@@ -352,7 +352,7 @@ export function createCoast(scene, station) {
+   scene.fog = new THREE.FogExp2(0xd8d9d4, .013);
+   const bounce = new THREE.HemisphereLight(0xcbd9ef, 0xe4cfb6, 1.55);
+   scene.add(bounce);
+-  const sunset = new THREE.DirectionalLight(0xffddb3, 5.22);
++  const sunset = new THREE.DirectionalLight(0xffd6a7, 6.55);
+   sunset.target.position.set(0, 1, 0);
+   // Light from the seaward limb of the low sun.
+   sunset.position.copy(sunset.target.position).addScaledVector(sun, 80);
+@@ -366,7 +366,7 @@ export function createCoast(scene, station) {
+   shadow.mapSize.set(4096, 1024);
+   shadow.bias = -.000035;
+   shadow.normalBias = .009;
+-  shadow.radius = 1.08;
++  shadow.radius = 1.56;
+   scene.add(sunset, sunset.target);
+   const dayFog=scene.fog.color.clone(), eveningFog=new THREE.Color(0xffb093);
+   let atSea = false;
+@@ -380,8 +380,8 @@ export function createCoast(scene, station) {
+     bounce.color.set(atSea ? 0xffe2ff : 0xcbd9ef);
+     bounce.groundColor.set(atSea ? 0xbfb5f0 : 0xe4cfb6);
+     bounce.intensity = atSea ? 1.25 : 1.55;
+-    sunset.color.set(atSea ? 0xffb566 : 0xffddb3);
+-    sunset.intensity = atSea ? 6.3 : 5.22;
++    sunset.color.set(atSea ? 0xffb566 : 0xffd6a7);
++    sunset.intensity = atSea ? 6.3 : 6.55;
+     sunset.position.copy(sunset.target.position).addScaledVector(
+       atSea ? new THREE.Vector3(.106,.204,-1).normalize() : sun, 80);
+     if (atSea) sunset.position.x += 4.8;
+diff --git a/src/glass.js b/src/glass.js
+new file mode 100644
+index 0000000..2621316
+--- /dev/null
++++ b/src/glass.js
+@@ -0,0 +1,52 @@
++import * as THREE from 'three';
++
++// The sea-facing view across the concourse is static. Capture it once from
++// the gate line. Train movement and sliding doors need no reflection passes.
++export function gateGlass() {
++  return new THREE.ShaderMaterial({
++    uniforms:{station:{value:null}},
++    transparent:true, depthWrite:false,
++    vertexShader:`
++      varying vec3 world, outward;
++      varying vec2 panel;
++      void main(){
++        world = (modelMatrix * instanceMatrix * vec4(position,1.)).xyz;
++        outward = normal;
++        panel = uv;
++        gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
++      }`,
++    fragmentShader:`
++      uniform samplerCube station;
++      varying vec3 world, outward;
++      varying vec2 panel;
++      void main(){
++        vec3 eye = normalize(world-cameraPosition);
++        vec3 ray = reflect(eye,outward);
++        float incidence = abs(dot(eye,outward));
++        float fresnel = .126+.76*pow(1.-incidence,3.);
++        float rim = 1.-smoothstep(0.,.024,min(min(panel.x,1.-panel.x),min(panel.y,1.-panel.y)));
++        // Correct the reflected floor and ceiling for the height of the pane.
++        float level = ray.y>0. ? 3.78 : 0.;
++        ray.y *= (level-.65)/(level-world.y);
++        vec3 reflection = textureCube(station,normalize(ray)).rgb;
++        float tint = .135+.24*rim+.055*(1.-incidence);
++        float alpha = fresnel+tint*(1.-fresnel);
++        gl_FragColor = vec4(mix(vec3(.036,.12,.126),reflection,fresnel/alpha),alpha);
++        #include <tonemapping_fragment>
++        #include <colorspace_fragment>
++      }`,
++  });
++}
++
++export function reflectPlatform(renderer,scene,glass,train) {
++  const target = new THREE.WebGLCubeRenderTarget(256,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
++  const camera = new THREE.CubeCamera(.09,220,target);
++  camera.position.set(-3.19,.65,15.3);
++  const parked=train.visible;
++  glass.visible = train.visible = false;
++  camera.update(renderer,scene);
++  glass.visible = true;
++  train.visible = parked;
++  glass.uniforms.station.value = target.texture;
++  renderer.shadowMap.needsUpdate = true;
++}
+diff --git a/src/hydrangea.js b/src/hydrangea.js
+new file mode 100644
+index 0000000..b95e8bd
+--- /dev/null
++++ b/src/hydrangea.js
+@@ -0,0 +1,112 @@
++import * as THREE from 'three';
++import { randomSource } from './coast.js';
++import { canvasTexture } from './materials.js';
++
++// Fold the lamina about the midrib and bow the tip down. One linked mesh
++// per leaf, so the planter has depth and casts broken shadows on the paving.
++function leafBlade() {
++  const pos=[],uv=[],indices=[];
++  for(let i=0;i<=9;i++){
++    const v=i/9;
++    const radius=Math.sin(Math.PI*v**.78)**.77*(i%2 ? .33 : .277);
++    for(let j=-1;j<=1;j++){
++      pos.push(j*radius,.22*Math.sin(Math.PI*v)-.19*v+Math.abs(j)*radius*.33,v);
++      uv.push(.5+.5*j,v);
++    }
++    if(i) for(const a of [i*3-3,i*3-2]) indices.push(a,a+3,a+1,a+1,a+3,a+4);
++  }
++  const geo=new THREE.BufferGeometry();
++  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
++  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
++  geo.setIndex(indices);
++  geo.computeVertexNormals();
++  return geo;
++}
++
++function veins(){
++  return canvasTexture(96,192,ctx=>{
++    const tint=ctx.createLinearGradient(0,0,0,192);
++    tint.addColorStop(0,'#ffffdc');
++    tint.addColorStop(.68,'#daddc3');
++    tint.addColorStop(1,'#77785b');
++    ctx.fillStyle=tint;
++    ctx.fillRect(0,0,96,192);
++    ctx.fillStyle='#39472a22';
++    const random=randomSource(74);
++    for(let i=0;i<850;i++)ctx.fillRect(random()*96,random()*192,1+random()*4,2);
++    ctx.lineWidth=1.9;
++    ctx.strokeStyle='#f9ffaea9';
++    for(const side of [-1,1]) for(let j=0;j<8;j++){
++      const y=179-j*22;
++      ctx.beginPath();
++      ctx.moveTo(48,y);
++      ctx.quadraticCurveTo(48+side*32,y-9,48+side*48,y-43);
++      ctx.stroke();
++    }
++    ctx.fillStyle='#fffec6aa';
++    ctx.fillRect(46,0,4,192);
++  });
++}
++
++// Four overlapping sepals cup around each small, pale flower centre.
++function floret(){
++  const pos=[],rgb=[];
++  for(let i=0;i<4;i++){
++    const a=i*Math.PI/2, c=Math.cos(a), s=Math.sin(a);
++    const l=[c*.46-s*.39,.23,s*.46+c*.39],r=[c*.46+s*.39,.23,s*.46-c*.39];
++    pos.push(0,0,0,...l,...r,...l,c,.41,s,...r);
++    rgb.push(.64,.58,.43,1,1,1,.91,.9,1,1,1,1,1.3,1.2,1,.91,.9,1);
++  }
++  const geo=new THREE.BufferGeometry();
++  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
++  geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
++  geo.computeVertexNormals();
++  return geo;
++}
++
++export function hydrangeas(scene,b,planters) {
++  const random=randomSource(451);
++  const leaves=[],flowers=[],up=new THREE.Vector3(0,1,0);
++  const t=new THREE.Object3D();
++  const point=(x,y,z)=>new THREE.Vector3(x,y,z);
++  const add=(batch,size,color,light)=>{
++    t.scale.setScalar(size);
++    t.updateMatrix();
++    batch.push([t.matrix.clone(),new THREE.Color(color).multiplyScalar(light)]);
++  };
++  for(const z of planters) for(let j=0;j<8;j++){
++    const a=j*2.4+random()*.21, radius=.29*Math.sqrt(j/8);
++    const x=2.21+radius*Math.sin(a), depth=z+radius*Math.cos(a);
++    const y=1.09-radius*.95+random()*.18;
++    const base=point(2.21+(x-2.21)*.72,.48,z+(depth-z)*.72);
++    const top=point(x,y,depth);
++    b.line(base,top,.012,.012,0x506432);
++    for(let n=0;n<14;n++){
++      t.position.lerpVectors(base,top,.085+n*.061);
++      t.rotation.set(.18-random()*.74,a+n*2.41,random()*.7-.35,'YXZ');
++      add(leaves,.177+.121*random(),[0x708839,0x507139,0x849a48,0x607a35][n%4],.47+n*.082);
++    }
++    const color=[0x9596ff,0xd8baf4,0x939bee,0xc797ed,0xb2bdfd][Math.floor(random()*5)];
++    const r=.087+random()*.047;
++    for(let n=0;n<61;n++){
++      const h=1-n*.023, d=Math.sqrt(1-h*h), angle=n*2.4+a;
++      const axis=point(d*Math.cos(angle),h,d*Math.sin(angle));
++      t.position.copy(top).addScaledVector(axis,r*(.88+.18*random()));
++      t.quaternion.setFromUnitVectors(up,axis);
++      t.rotateY(random()*Math.PI);
++      add(flowers,r*(.29+.12*random()),color,.8+h*.35+random()*.36);
++    }
++  }
++  function plant(parts,geo,props){
++    const mat=new THREE.MeshLambertMaterial({side:THREE.DoubleSide,...props});
++    const mesh=new THREE.InstancedMesh(geo,mat,parts.length);
++    parts.forEach(([matrix,color],i)=>{
++      mesh.setMatrixAt(i,matrix);
++      mesh.setColorAt(i,color);
++    });
++    mesh.castShadow=mesh.receiveShadow=true;
++    scene.add(mesh);
++  }
++  plant(leaves,leafBlade(),{map:veins(),emissive:0x0d1602});
++  plant(flowers,floret(),{vertexColors:true,emissive:0x21183a});
++}
+diff --git a/src/main.js b/src/main.js
+index 1a49004..6d40905 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -1,3 +1,4 @@
++import { reflectPlatform } from './glass.js';
+ import * as THREE from 'three';
+ import { setupSound } from './sound.js';
+ import { cabin } from './carriage.js';
+@@ -52,13 +53,15 @@ function tuneResolution(seconds) {
+   }
+ }
+ 
+-const { platform, train, shelter, doors, route } = createStation(scene);
++const { platform, train, shelter, doors, route, glass } = createStation(scene);
+ // The cabin and tunnel use hand-authored display-space illumination.
+ // Keep the shader variant constant across both hidden origin changes.
+ scene.traverse(object => {
+   if (object.material?.isMeshBasicMaterial) object.material.toneMapped = false;
+ });
+ 
++reflectPlatform(renderer,scene,glass,train);
++
+ // Leave room for the player's body on both sides of each boundary.
+ const radius = 0.4;
+ scene.updateMatrixWorld();
+@@ -579,4 +582,19 @@ if (location.hash === '#bay') {
+   camera.rotation.x = -.038;
+ }
+ 
++// Material inspection views use the normal walking camera and train clock.
++if (location.hash === '#pillar') {
++  camera.position.set(.07,1.54,27.33);
++  camera.rotation.set(-.395,-.67,0,'YXZ');
++}
++if (location.hash === '#arrival') {
++  camera.position.set(-1.7,1.54,20.4);
++  camera.rotation.set(-.066,.286,0,'YXZ');
++  trainState='closing';
++  trip.hidden=false;
++  updateTrain(0);
++  updateTrain(travelDuration-4);
++  showInput();
++}
++
+ renderer.setAnimationLoop(frame);
+diff --git a/src/materials.js b/src/materials.js
+index c765fbc..592727f 100644
+--- a/src/materials.js
++++ b/src/materials.js
+@@ -41,8 +41,6 @@ function grain(stretch) {
+ }
+ 
+ export const aggregate = grain(1);
+-const grainMap = grain(17);
+-
+ export function concrete(width, length) {
+   const map = aggregate.clone();
+   map.anisotropy = 8;
+@@ -58,9 +56,6 @@ export const steel = new THREE.MeshStandardMaterial({
+ export const edge = new THREE.MeshStandardMaterial({
+   color: 0xaeb4b5, metalness: .4, roughness: .33, map: aggregate,
+ });
+-export const wood = new THREE.MeshStandardMaterial({
+-  color: 0xfff9ee, map: grainMap, roughness: .62,
+-});
+ export const bulb = new THREE.MeshBasicMaterial({ color: 0xfff3bc });
+ const halo = canvasTexture(128, 128, paint => {
+   const light = paint.createRadialGradient(64, 64, 0, 64, 64, 64);
+diff --git a/src/platform.js b/src/platform.js
+index 8cf9049..db03cf2 100644
+--- a/src/platform.js
++++ b/src/platform.js
+@@ -1,5 +1,6 @@
+ import * as THREE from 'three';
+ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
++import { paving } from './surfaces.js';
+ import { randomSource } from './coast.js';
+ import { canvasTexture, aggregate } from './materials.js';
+ 
+@@ -7,31 +8,6 @@ import { canvasTexture, aggregate } from './materials.js';
+ // ambient visibility. BoxGeometry maps the top face from near to far in V.
+ export function platformFinish() {
+   const random = randomSource(349);
+-  const map = canvasTexture(1024,1024,ctx => {
+-    ctx.drawImage(aggregate.image,0,0,1024,1024);
+-    for (let i=0; i<8; i++) {
+-      for (let j=0; j<6; j++) {
+-        const x=i*128, y=j*1024/6, h=1024/6;
+-        ctx.fillStyle = 'rgba(63,54,44,' + (.06+random()*.10) + ')';
+-        ctx.fillRect(x,y,128,h);
+-        for (let k=0; k<6; k++) {
+-          ctx.strokeStyle='rgba(43,40,36,' + (k ? .035 : .54) + ')';
+-          ctx.lineWidth=k===0 ? 1.45 : 1;
+-          ctx.strokeRect(x+k,y+k,128-2*k,h-2*k);
+-        }
+-        ctx.fillStyle='#fff8eb65';
+-        ctx.fillRect(x+1,y+1,126,1);
+-        ctx.fillRect(x+1,y+1,1,h-2);
+-        for (let k=0; k<100; k++) {
+-          ctx.fillStyle=k%5 ? '#493e3230':'#e5e0ce5e';
+-          ctx.fillRect(x+random()*128,y+random()*h,(random()+.4)*1.6,1.3);
+-        }
+-      }
+-    }
+-  });
+-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+-  map.repeat.set(2,60/3.6);
+-  map.anisotropy = 8;
+   const aoMap = canvasTexture(256,2048,ctx => {
+     ctx.scale(256/7.2,2048/60);
+     ctx.translate(3.6,30);
+@@ -41,11 +17,16 @@ export function platformFinish() {
+     }
+     ctx.fillStyle=sky;
+     ctx.fillRect(-3.6,-30,7.2,60);
++    // Break up the repeating detail tile with per-slab ambient variation.
++    for(let row=0;row<100;row++) for(let col=0;col<16;col++){
++      ctx.fillStyle='rgba(42,35,29,'+random()*.21+')';
++      ctx.fillRect(-3.6+col*.45,-30+.6*row,.45,.6);
++    }
+   });
+   aoMap.colorSpace = THREE.NoColorSpace;
+   const ctx = aoMap.image.getContext('2d');
+   function contact(x,z,w,d) {
+-    for (const [blur,opacity] of [[.8,.9],[.32,.94],[.12,.94]]) {
++    for (const [blur,opacity] of [[.78,.65],[.31,.83],[.104,.95]]) {
+       ctx.shadowBlur = blur*34;
+       ctx.shadowColor = 'rgba(0,0,0,'+opacity+')';
+       ctx.fillStyle = 'rgba(0,0,0,.42)';
+@@ -53,10 +34,21 @@ export function platformFinish() {
+     }
+     aoMap.needsUpdate = true;
+   }
+-  const material = new THREE.MeshStandardMaterial({
+-    color:0xd1c8b9, map, aoMap, bumpMap:map, bumpScale:.004,
+-    roughness:.94, roughnessMap:map,
+-  });
++  const material = paving();
++  material.aoMap = aoMap;
++  // Carry accumulated dirt into direct light at the foot of each fixture.
++  const surfaceShader=material.onBeforeCompile;
++  material.onBeforeCompile=shader=>{
++    surfaceShader(shader);
++    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
++      #include <color_fragment>
++      float occlusion=texture2D(aoMap,vAoMapUv).r;
++      diffuseColor.rgb *= mix(.39,1.,smoothstep(.12,.67,occlusion));
++      // A second, much larger scale of staining is independent of the seams.
++      float wash=texture2D(map,vAoMapUv*vec2(.72,4.73)).g;
++      diffuseColor.rgb *= .84+.31*wash;
++    `);
++  };
+   return { material, contact };
+ }
+ 
+diff --git a/src/station.js b/src/station.js
+index c0a5515..f54a8d3 100644
+--- a/src/station.js
++++ b/src/station.js
+@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
+ import { makeTrain } from './train.js';
+ import { createCoast } from './coast.js';
+ import { createSeaside } from './scenery.js';
+-import { bulb, canvasTexture, concrete, edge, steel, wood } from './materials.js';
++import { bulb, canvasTexture, concrete, edge, steel } from './materials.js';
+ 
+ // Sizes are [width, height, depth]. Positions are [x, y, z] at the box center.
+ function box(parent, size, position, color, rounding = 0) {
+@@ -38,7 +38,7 @@ function row(scene, size, [x, y, z], count, spacing, color) {
+ 
+ // Pack repeated fittings together without changing their parent's local bounds.
+ function batchFittings(parent) {
+-  for (const material of [steel, edge, wood, bulb]) {
++  for (const material of [steel, edge, bulb]) {
+     const parts = parent.children.filter(m => m.material === material && !m.isInstancedMesh
+       && m.geometry.type === 'BoxGeometry' && !m.children.length);
+     if (parts.length < 2) continue;
+@@ -314,8 +314,8 @@ export function createStation(world) {
+   const { train, doors, route } = railBed(world, scene, sky);
+   batchFittings(scene);
+   const shelter=makeShelter(scene);
+-  architecture(scene,doors,train,shelter,contact);
+-  return { platform, train, doors, route, shelter };
++  const glass=architecture(scene,doors,train,shelter,contact);
++  return { platform, train, doors, route, shelter, glass };
+ }
+ 
+ export function createPlayer() {
+diff --git a/src/surfaces.js b/src/surfaces.js
+new file mode 100644
+index 0000000..07c1da7
+--- /dev/null
++++ b/src/surfaces.js
+@@ -0,0 +1,184 @@
++import * as THREE from 'three';
++import { randomSource } from './coast.js';
++import { canvasTexture } from './materials.js';
++
++// Periodic, smoothly interpolated noise. The two axes can have different
++// wavelengths, e.g. along a board and across the growth rings.
++function noise(random, w, h) {
++  const grid = Float32Array.from({length:w*h}, () => random() - .5);
++  return (u,v) => {
++    const x = u*w, y = v*h;
++    let i = Math.floor(x), j = Math.floor(y);
++    const s = x-i, t = y-j;
++    i = (i%w+w)%w;
++    j = (j%h+h)%h;
++    const next = (i+1)%w, a = j*w, b = (j+1)%h*w;
++    const f = s*s*(3-2*s), g = t*t*(3-2*t);
++    return (grid[a+i]*(1-f)+grid[a+next]*f)*(1-g)
++         + (grid[b+i]*(1-f)+grid[b+next]*f)*g;
++  };
++}
++
++// Store height, linear roughness and linear reflectance in one tile.
++// The standard material still handles filtering, lights, shadows and fog.
++function surface(w,h,fill,color,bumpScale,uv='',shade='') {
++  const map = canvasTexture(w,h,ctx => {
++    const pixels = ctx.createImageData(w,h);
++    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
++      const i = 4*(x+w*y);
++      fill(x/w,y/h,pixels.data,i);
++      pixels.data[i+3] = 255;
++    }
++    ctx.putImageData(pixels,0,0);
++  });
++  map.colorSpace = THREE.NoColorSpace;
++  map.wrapS = map.wrapT = THREE.RepeatWrapping;
++  map.anisotropy = 8;
++  const mat = new THREE.MeshStandardMaterial({
++    color, map, roughnessMap:map, bumpMap:map, bumpScale,
++  });
++  mat.customProgramCacheKey = () => 'surface-'+uv+shade;
++  mat.onBeforeCompile = shader => {
++    if(uv) shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>',
++      '#include <uv_vertex>\n'+uv+'\n vRoughnessMapUv = vBumpMapUv = vMapUv;');
++    if(shade) {
++      const varying='varying vec3 surfacePoint;\n';
++      shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>',
++        '#include <begin_vertex>\n surfacePoint = (instanceMatrix * vec4(position,1.)).xyz;');
++      shader.fragmentShader = varying + shader.fragmentShader;
++    }
++    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
++      'diffuseColor.rgb *= texture2D(map,vMapUv).bbb;'+shade);
++  };
++  return mat;
++}
++
++export function cedar() {
++  const random = randomSource(904);
++  const bow = noise(random,7,4), curl = noise(random,21,9);
++  const streak = noise(random,214,18), stain = noise(random,41,6);
++  const knots = Array.from({length:9},()=>[random(),random(), .65+random()*.55]);
++  return surface(512,1024,(u,v,p,i)=>{
++    let bend = .026*bow(u,v)+.006*curl(u,v), heart=0;
++    for(const [x,y,r] of knots) {
++      let dx=u-x, dy=v-y;
++      dx-=Math.round(dx);
++      dy-=Math.round(dy);
++      if(Math.abs(dx)>.13 || Math.abs(dy)>.07) continue;
++      const a = (dx*dx+dy*dy*6)/(r*r);
++      bend -= dx*.93*Math.exp(-a*435);
++      heart += Math.exp(-a*6800);
++    }
++    const s = u+bend;
++    const ring = .5+.5*Math.cos(2*Math.PI*(s*93+1.7*stain(s,v)));
++    const fiber = streak(s,v), grain = random()-.5;
++    const line = ring**5;
++    p[i] = 143-34*line+29*fiber+26*grain-60*heart;
++    p[i+1] = 133+41*line+42*fiber+19*grain;
++    p[i+2] = 184+76*stain(s,v)+93*fiber-83*line+39*grain-127*heart;
++  },0xfff4e7,.27,`
++    // Local +Z follows each board, including the tilted bench backs.
++    vec3 scale = vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),
++                      length(instanceMatrix[2].xyz));
++    vec3 local = position*scale;
++    float offset = fract(float(gl_InstanceID)*.618034);
++    vMapUv = vec2((local.x+local.y)/.77+offset, local.z/3.6+offset*5.);
++  `,`
++    // Reduced sky visibility behind the I beams and reflected light at the eaves.
++    if(surfacePoint.y>3.) {
++      float x=surfacePoint.x, z=surfacePoint.z;
++      float beam=abs(mod(z+2.,6.)-3.);
++      if(z>24.) beam=abs(z-26.23);
++      if(z< -26.) beam=abs(z+28.45);
++      float edge=smoothstep(1.1,3.65,abs(x));
++      float strip=exp(-5.*abs(x+1.775));
++      float visibility=.89+.47*edge+.26*strip-.45*exp(-4.*beam);
++      diffuseColor.rgb *= visibility;
++    }
++  `);
++}
++
++export function paving() {
++  const random = randomSource(349);
++  const bloom = noise(random,7,6), patch = noise(random,29,36);
++  const grit = noise(random,236,229), sand = noise(random,440,512);
++  const stone = surface(1024,1024,(u,v,p,i)=>{
++    const x=u*8, y=v*6;
++    const joint = Math.min(Math.abs(x-Math.round(x))*128,Math.abs(y-Math.round(y))*171);
++    const mottling = bloom(u,v)*.62+patch(u,v)*.47;
++    const rock = grit(u,v), speck = random()-.5;
++    const grain = rock*.38+sand(u,v)*.62+speck;
++    const voids = Math.max(0,rock+speck-.69)*3;
++    const chip = Math.max(0,1-joint*.41+.68*grain);
++    const seam = Math.max(0,1-joint*1.1);
++    const dust = Math.max(0,1-joint*.09);
++    p[i] = 164+grain*36-voids*100-chip*57-seam*94;
++    p[i+1] = 137+135*mottling+53*grain+55*dust;
++    p[i+2] = 184+grain*76+mottling*77-voids*138-dust*32+chip*24-seam*145;
++  },0xc5bdaf,.68);
++  stone.map.repeat.set(2,60/3.6);
++  return stone;
++}
++
++// The wrap covers four sides. Oxide blooms below the collars and collects
++// at the damp foot, with rarer, small chips exposing the primer above.
++export function enamel() {
++  const random = randomSource(208);
++  const patch = noise(random,14,24), grit = noise(random,138,308);
++  const drip = noise(random,231,12), haze = noise(random,4,4);
++  const map = canvasTexture(768,1536,ctx=>{
++    const pixels = ctx.createImageData(768,1536);
++    for(let y=0;y<1536;y++) for(let x=0;x<768;x++) {
++      const i=(x+y*768)*4, p=pixels.data, u=x/768, v=y/1536;
++      const edge=Math.min(x%192,191-x%192);
++      const d=drip(u,v), g=grit(u,v), m=patch(u,v);
++      const foot=THREE.MathUtils.clamp(1-(.926-v)*6,0,1);
++      const rust=foot**2*.77 + .56*m + .6*g + .45*d + (edge<12 ? .22 : 0);
++      const f=(random()-.5)*18+g*17+m*13+haze(u,v)*23+d*(6+23*foot)
++        -foot*31-30*Math.exp(-v*11)-28*Math.exp(-Math.abs(v-.325)*90)
++        -28*Math.exp(-edge*.083)+9*Math.cos(u*25.13);
++      const oxide=THREE.MathUtils.clamp((rust-.75)*6,0,1);
++      p[i]=149+f-oxide*12;
++      p[i+1]=178+f-oxide*99;
++      p[i+2]=156+f-oxide*109;
++      p[i+3]=255;
++    }
++    ctx.putImageData(pixels,0,0);
++    for(let j=0;j<380;j++){
++      const x=random()*768, y=random()*1536;
++      ctx.fillStyle='#46372ec0';
++      ctx.fillRect(x,y,1+random()*3,random()*7);
++      ctx.fillStyle='#edddbfbb';
++      ctx.fillRect(x,y+1,1+random()*3,1);
++    }
++  });
++  map.anisotropy=4;
++  map.wrapS=THREE.RepeatWrapping;
++  const mat = new THREE.MeshStandardMaterial({
++    map, metalness:.11, roughness:.67, roughnessMap:map, bumpMap:map, bumpScale:.17,
++  });
++  mat.onBeforeCompile=shader=>{
++    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
++      #include <uv_vertex>
++      float side = abs(normal.x)>.5 ? (normal.x>0. ? 1. : 3.) : (normal.z>0. ? 0. : 2.);
++      vMapUv.x = (vMapUv.x + side + mod(float(gl_InstanceID),4.))*.25;
++      vBumpMapUv = vRoughnessMapUv = vMapUv;
++    `);
++  };
++  return mat;
++}
++
++export function castStone() {
++  const random=randomSource(651), pit=noise(random,156,104);
++  const tide=noise(random,23,12), runs=noise(random,111,6);
++  return surface(512,384,(u,v,p,i)=>{
++    const g=pit(u,v), r=runs(u,v), grain=(random()-.5)+g*.74;
++    const wear=Math.max(0,1-(1-v)*3.8+tide(u,v)*.62+r*.47);
++    const pore=grain<-.55?67:0;
++    p[i]=157+grain*57-pore;
++    p[i+1]=195+25*grain;
++    p[i+2]=192+grain*61-pore+r*32+tide(u,v)*46-wear*111;
++  },0xd3cabd,.69,`
++    vMapUv.x += fract(float(gl_InstanceID)*.381966);
++  `);
++}

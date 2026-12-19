@@ -1,49 +1,30 @@
 # Astra Train Station · Astra Bay
 
-[Watch the train arrive](https://train.sinkalan.com/assets/ep01-m09/game.html#bay-arrival) · [Start inside Car 1](https://train.sinkalan.com/assets/ep01-m09/game.html#open-aisle) · [Milestone timeline](https://train.sinkalan.com/)
+Ride a three-car train from a fictional Japanese coastal station, through tunnels and out along the sunset coast. M10 adds carriage lighting, window reflections and adjustable camera motion.
 
-M09 updates the station, hillside and train interior. All doors and platform gates open automatically at the stop.
+[Play the ten-milestone timeline](https://train.sinkalan.com/) · [Start on the platform](https://train.sinkalan.com/assets/ep01-m10/game.html#bay) · [Start by the window](https://train.sinkalan.com/assets/ep01-m10/game.html#window)
 
-Click or drag to look around, and use **WASD** to walk. After boarding, press **E** to close the doors, then **T** to depart. Press **F** beside a bench to sit or stand. You can walk between all three cars during the trip.
+## Run locally
 
-## Start locally
+Use Node.js 22.12 or newer and a desktop browser with WebGL 2 and a keyboard.
 
-Use a desktop browser with WebGL 2 and a keyboard. This copy uses Node.js 22.12 or newer and npm.
+```bash
+npm ci
+npm run dev
+```
 
-1. Open a terminal in the repository folder.
-2. On a fresh copy only, install dependencies with `npm ci`. Skip this step if they are already installed.
-3. Start the development server.
+Open the local URL printed by Vite. Append `#bay` for the platform or `#window` for a seat in Car 1. To lower rendering quality, use `?quality=low` before the fragment. `npm run build` creates the production build in `dist/`. The exact deployed source is tagged `ep01-m10`.
 
-   ```bash
-   npm run dev -- --host 127.0.0.1 --port 5193 --strictPort
-   ```
+## Take a ride
 
-4. Open [the local game](http://127.0.0.1:5193/) in a browser. If the server is already running, just open that address. Stop the server with Ctrl+C in its terminal.
+1. Click or drag to look around. Walk with **WASD**.
+2. Walk through an open entrance. Press **F** beside a seat if you want to sit.
+3. Press **E** to close the doors, then **T** to depart. The doors and platform gates open again when you return.
 
-## Test the camera and movement
-
-1. Click the scene. Move the mouse left and right through a full turn. The train and sun should leave the frame and return together. The sun should appear only once per revolution.
-2. Look up and down. Pitch should stop at 80° in either direction without flipping. Press Esc to release the pointer. Click again to resume. If the browser blocks mouse capture, hold the left mouse button and drag to look.
-3. Face along the tracks. W moves forward, S backs up, and A and D strafe. Turn right toward the water and press W again. You should move toward the railing. Looking up or down should keep your feet on the platform.
-
-## Explore Astra Bay
-
-Start at the root URL for the original straight walk. Open a fresh tab with `#bay` for the lighthouse and station clock, `#platform` to watch the train return, or `#window` for a seat in Car 1. The game reads these shortcuts on page load.
-
-Walk beside the tactile paving toward the train and board when the doors and gates are fully open. Use the yellow side path to reach the open lookout.
-
-## Test collisions
-
-Reload before each check to reset your position and view. Keep the mouse still for these checks.
-
-- Hold A until you reach the left edge. Release A and hold W. You should stop at the front corner of the train.
-- Hold W for about 1.5 seconds, release it, then hold A. You should stop beside the train. Add W to slide along it.
-- Hold D for a second. You should stop at the right edge. Hold W for six seconds, then S for seven seconds. You should stop at each end without falling.
-
-The camera, input and collision logic live in `src/main.js`. Station geometry is in `src/station.js`, procedural surfaces are in `src/materials.js`, and the sky, water, shoreline and lighting are in `src/coast.js`.
+Press **F** to stand, **V** to cycle camera motion and **M** to mute. Press **Esc** to release the pointer. You can walk through the gangways during the trip.
 
 ## Game-making series
 
-[Episode 1 · Play the before and after versions](series/ep01-m01/index.html) in your browser, or open that file directly from the project folder. The [series guide](series/README.md) includes recorded time, model usage, source archives and the process for preserving future milestones.
+The [series guide](series/README.md) links the milestone comparisons, source snapshots, development usage and verification. For the latest release, see the [M10 comparison](series/m10-preview/index.html), [offline game](series/m10-preview/play.html#bay), [record](series/ep01-m10/index.html) and [walkthrough](series/m10-astra-bay.mp4). Download the comparison folder before opening it in a browser.
 
-Open the saved comparisons locally for [M05](series/ep01-m05/index.html) and [M06](series/ep01-m06/index.html). The [milestone folders](milestones/) separate development usage from follow-up testing. The early V2 previews use their original numbering. The approved M06 preview is in [previews/ep01-m06](previews/ep01-m06/).
+[Original prompt excerpts](series/astra-games-original-prompts.txt) · [Project submission](series/astra-games-submission.txt) · [Hosting and rollback notes](hosting/README.md)

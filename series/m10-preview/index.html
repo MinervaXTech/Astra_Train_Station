@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Astra Bay · M10 journey comparison</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f4f1e9;color:#163835;font:16px/1.5 system-ui,sans-serif;margin:auto;max-width:1216px;padding:24px 32px}
+header,footer,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-top:5px solid #25534d;padding-top:16px;margin-bottom:18px}
+h1{font:normal clamp(28px,4vw,44px)/1.12 Georgia,serif;margin:4px 0}
+small{font-size:12px;letter-spacing:.13em;font-weight:700;color:#88502e}
+a,button{color:inherit;font:inherit;text-underline-offset:4px}
+.actions{display:flex;align-items:center;gap:18px}
+.play{background:#164943;color:white;text-decoration:none;padding:9px 16px;border-radius:4px}
+nav{gap:6px;justify-content:start;margin-bottom:12px}
+button{border:1px solid #b4c0b7;background:transparent;border-radius:24px;cursor:pointer;padding:6px 14px;font-size:14px}
+button:hover{border-color:#88502e}
+[aria-pressed=true]{background:#25534d;border-color:#25534d;color:#fff}
+figure{margin:0;position:relative;aspect-ratio:16/9;background:#122e30;--split:50%;overflow:hidden}
+img,input{width:100%;height:100%;position:absolute;inset:0}
+#before{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+input{opacity:0;cursor:ew-resize;margin:0;touch-action:pan-y}
+figure:focus-within{outline:3px solid #cc672e;outline-offset:3px}
+i{position:absolute;left:var(--split);top:0;height:100%;border-left:2px solid white;filter:drop-shadow(0 1px 3px #132a2b99)}
+i:after{content:"↔";position:absolute;top:50%;transform:translate(-52%,-50%);background:white;border-radius:50%;font:22px/36px system-ui;width:36px;text-align:center}
+b{position:absolute;top:12px;padding:4px 10px;background:#102a2ad9;color:white;border-radius:3px;font-size:13px}
+.line{margin:10px 0;font-size:14px}
+p{margin:0}
+footer{border-top:1px solid #bcc8c2;margin-top:18px;padding:14px 0;font-size:14px}
+@media(max-width:600px){body{padding:14px}button{padding:4px 9px;font-size:13px}i:after{font-size:16px;width:26px;line-height:26px}b{font-size:11px;top:6px}}
+</style>
+<header>
+<div><small>ASTRA BAY &nbsp; / &nbsp; M10 PREVIEW</small><h1>The coastal journey</h1></div>
+<div class="actions"><a href="play.html?quality=low#bay">Lower quality</a><a class="play" href="play.html#bay">Play M10 ↗</a></div>
+</header>
+<nav aria-label="Choose a matched view"></nav>
+<figure>
+<img id="after" alt="M10 preview"><img id="before" alt="M09 release">
+<b style="left:10px">M09</b><b style="right:10px">M10</b><i aria-hidden="true"></i>
+<input type="range" min="0" max="100" value="50" aria-label="Amount of M09 visible">
+</figure>
+<div class="line"><p>Drag the divider or use the arrow keys.</p><span><a id="old">Full M09</a> &nbsp; / &nbsp; <a id="next">Full M10</a></span></div>
+<p id="caption" aria-live="polite"></p>
+<footer>
+<a href="play.html#window">Start at the window</a>
+<span>F to sit or stand · E to close doors · T to ride · V for motion · M for sound</span>
+<a href="m10.patch">Source patch</a>
+</footer>
+<script>
+const views=[
+ ['platform','Platform','Parked with doors open. Compare the light on the paving beside the platform columns.'],
+ ['window','Window seat','From the seaward bench, look across the aisle at the fabric, steel and opposite glass.'],
+ ['tunnel','Tunnel','6.00 s · Reflections of straps and lamps stand out against the dark lining.'],
+ ['lamp','Passing light','6.25 s · The same seat and viewing angle, a quarter of a second later.'],
+ ['coast','Sunset','18.00 s · Look through the side window at the water between the rocks.'],
+ ['trees','Tree cover','19.28 s · A passing stand of trees shades part of the opposite bench.'],
+ ['sun','Aisle','21.00 s · Look down the carriage toward the next two cars.'],
+ ['return','Return','34.95 s · The train reaches the platform again.']
+]
+const find=id=>document.getElementById(id)
+for(const [key,label,caption] of views){
+ const button=document.createElement('button')
+ button.textContent=label
+ button.onclick=()=>{
+  for(const item of document.querySelectorAll('button'))item.setAttribute('aria-pressed',String(item===button))
+  find('before').src=find('old').href='m09-'+key+'.jpg'
+  find('after').src=find('next').href='m10-'+key+'.jpg'
+  find('caption').textContent=caption
+ }
+ document.querySelector('nav').append(button)
+}
+document.querySelector('input').oninput=event=>document.querySelector('figure').style.setProperty('--split',event.target.value+'%')
+document.querySelectorAll('nav button')[4].click()
+</script>
+</html>

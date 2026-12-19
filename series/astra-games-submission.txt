@@ -1,0 +1,25 @@
+Build Astra Train Station, a playable browser game set at a fictional Japanese coastal railway station at sunset. Use vanilla JavaScript, Three.js and Vite. I built it with Codex and Astra 6.3 over ten milestones, with Claude Code helping clean up the release.
+
+M01. Build a small third-person station with a parked train, warm lamps, WASD movement and collisions at the train and platform edges. Tune movement and input before expanding the scene.
+M02. Change to a first-person view. Add mouse look, a covered platform, a seaside shelter and a sunset coast. Replay the same walk to check collisions.
+M03. Model a cream-and-orange three-car local train with framed windows, wipers, destination signs, sliding doors, bogies and couplers. Keep the original stops and add railway ambience.
+M04. Make the three cars walkable through gangways. Add window seats with F, boarding with E, and a forward loop with T that returns to the same platform.
+M05. Extend the ride to about 39 seconds. Leave through a dark tunnel, pass rocky shores, islands and a lighthouse, and return through another tunnel. Keep people positioned correctly while the train moves.
+M06. Refine the seated sunset view with animated waves and foam, distant haze, gradual tunnel-to-daylight transitions and gentle carriage motion.
+M07. Rebuild the stop as Astra Bay. Add Japanese station signs, a canopy, synchronized platform gates and a coastal lookout. Keep the ride and boarding intact.
+M08. Refine timber, paving, painted steel and glass. Improve warm afternoon shadows and reflections. Compare matching entrance views before and after.
+M09. Add varied trees, hillside homes with tiled roofs and balconies, and more detailed cab and carriage interiors. Balance bright outdoor light with softer light inside. Open all train doors and platform gates together on arrival. Board, press E to close the doors, then T to depart. Use F to sit or stand.
+
+M10. Improve sunset and tunnel lighting, window reflections, ocean highlights and carriage motion. Use V to cycle motion levels and keep the same route and controls.
+
+Develop one milestone at a time. Preserve each approved build, compare it with the previous build from the same camera position, and replay boarding, seating, gangway walking and the return trip as those features are added. The public timeline at https://train.sinkalan.com/ lets you play and compare all ten milestones.
+
+For the exact published game, use Node.js 22.22.1 and npm. Run these commands in a terminal.
+
+git clone https://github.com/MinervaXTech/Astra_Train_Station.git
+cd Astra_Train_Station
+git switch --detach ep01-m10
+npm ci
+npm run dev
+
+Open the URL Vite prints and append #bay for the platform or #window for a seat in Car 1. Run npm run build to produce the static game in dist/. The built JavaScript was verified byte for byte against the live M10 release.
